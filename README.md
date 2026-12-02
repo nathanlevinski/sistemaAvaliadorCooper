@@ -44,6 +44,32 @@ O `npm start` executa o script de migração (cria o schema e popula os dados fi
 
 A raiz `/` redireciona para `/pages/login.html`.
 
+### 3.1 Clonar em outro computador (ex.: máquina da empresa)
+
+O projeto está publicado em **https://github.com/nathanlevinski/sistemaAvaliadorCooper**.
+
+Pré-requisitos na outra máquina: **Git** e **Node.js 20 ou superior** ([nodejs.org](https://nodejs.org)).
+
+```bash
+git clone https://github.com/nathanlevinski/sistemaAvaliadorCooper.git
+cd sistemaAvaliadorCooper
+npm install
+npm start
+```
+
+Depois acesse **http://localhost:3000** no navegador dessa máquina.
+
+> Na primeira execução o banco `database/coperalianca.db` é criado automaticamente com o schema e os dados fictícios. O arquivo do banco **não** vai para o GitHub (está no `.gitignore`), então cada computador tem o seu banco local independente.
+>
+> Se o `npm install` falhar por bloqueio de rede/proxy da empresa, peça liberação para o registro `https://registry.npmjs.org` e para o download de binários do `better-sqlite3`. Como alternativa, copie a pasta `node_modules` da máquina onde já funciona.
+
+Para atualizar o projeto depois de novas alterações:
+
+```bash
+git pull
+npm install   # apenas se as dependências mudarem
+```
+
 ### Scripts disponíveis
 
 | Script | O que faz |
