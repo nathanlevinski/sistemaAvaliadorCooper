@@ -1,7 +1,7 @@
 {
   "name": "sistema-avaliador-cooper",
   "version": "1.0.0",
-  "description": "Sistema de Avaliação de Colaboradores da Coperaliança - versão teste local (SQLite)",
+  "description": "Sistema de Avaliação de Colaboradores da Cooperaliança - versão teste local (SQLite)",
   "private": true,
   "main": "server.js",
   "scripts": {

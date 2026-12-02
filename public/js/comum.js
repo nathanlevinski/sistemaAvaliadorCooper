@@ -427,7 +427,7 @@ const Comum = {
         el('span', {
           classe: 'marca__texto',
           filhos: [
-            el('span', { classe: 'marca__nome', texto: 'Coperaliança' }),
+            el('span', { classe: 'marca__nome', texto: 'Cooperaliança' }),
             el('span', { classe: 'marca__sistema', texto: 'Avaliação de Colaboradores' })
           ]
         })

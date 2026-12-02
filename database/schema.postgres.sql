@@ -1,15 +1,15 @@
 -- =====================================================================
--- Sistema de Avaliação Coperaliança
+-- Sistema de Avaliação Cooperaliança
 -- Schema para PostgreSQL (migração futura)
 -- ---------------------------------------------------------------------
 -- Uso:
---   createdb coperalianca
---   psql -d coperalianca -f database/schema.postgres.sql
---   psql -d coperalianca -f database/seed.postgres.sql   (dados de teste)
+--   createdb cooperalianca
+--   psql -d cooperalianca -f database/schema.postgres.sql
+--   psql -d cooperalianca -f database/seed.postgres.sql   (dados de teste)
 --
 -- Depois configure no .env:
 --   DB_CLIENT=pg
---   DATABASE_URL=postgres://usuario:senha@localhost:5432/coperalianca
+--   DATABASE_URL=postgres://usuario:senha@localhost:5432/cooperalianca
 --
 -- Observações:
 --   * A aplicação grava datas como TEXT ISO (YYYY-MM-DD / YYYY-MM-DD HH:MM:SS),

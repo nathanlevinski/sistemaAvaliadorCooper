@@ -1,5 +1,5 @@
 -- =====================================================================
--- Seed para PostgreSQL - Sistema de Avaliação Coperaliança
+-- Seed para PostgreSQL - Sistema de Avaliação Cooperaliança
 -- Execute DEPOIS de database/schema.postgres.sql.
 --
 -- Senhas (hash bcrypt já aplicado):

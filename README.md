@@ -1,6 +1,6 @@
-# Sistema de Avaliação Coperaliança
+# Sistema de Avaliação Cooperaliança
 
-Sistema interno de avaliação mensal de colaboradores da **Coperaliança**.
+Sistema interno de avaliação mensal de colaboradores da **Cooperaliança**.
 Versão de teste local, com dados fictícios, construída em **Node.js + Express + SQLite** e preparada para migrar para **PostgreSQL** sem reescrever os models.
 
 Identidade visual: verde escuro `#1A3C2A`, laranja `#F28C28` e branco. Layout mobile first, com botões grandes e foco no uso em celular no chão de fábrica.
@@ -55,7 +55,7 @@ Não é necessário ter Git instalado nesta opção.
 2. Clique no botão verde **Code** e depois em **Download ZIP**.
 3. Salve o arquivo, clique com o botão direito e escolha **Extrair Tudo**.
 4. Extraia para um caminho simples, sem espaços, por exemplo:
-   `C:\Coperalianca\sistemaAvaliadorCooper`
+   `C:\Cooperalianca\sistemaAvaliadorCooper`
 
 > Importante: rode o projeto na pasta **extraída**, não dentro do arquivo ZIP.
 
@@ -109,7 +109,7 @@ Rede:    http://192.168.x.x:3000
    - CPF: `000.000.000-00`
    - Senha: `admin123`
 
-Na primeira execução o banco `database/coperalianca.db` é criado automaticamente com schema e dados fictícios. O banco **não** vem no ZIP e **não** vai para o GitHub; cada máquina tem o seu banco local.
+Na primeira execução o banco `database/cooperalianca.db` é criado automaticamente com schema e dados fictícios. O banco **não** vem no ZIP e **não** vai para o GitHub; cada máquina tem o seu banco local.
 
 #### Passo 7 — Acessar de outro celular/computador da mesma rede (opcional)
 
@@ -130,7 +130,7 @@ npm start
 #### Passo 10 — Atualizar com uma versão nova
 
 1. Baixe o novo ZIP e extraia em outra pasta.
-2. Copie o arquivo `database/coperalianca.db` da pasta antiga para a nova (se quiser manter os dados lançados).
+2. Copie o arquivo `database/cooperalianca.db` da pasta antiga para a nova (se quiser manter os dados lançados).
 3. Rode `npm install` e `npm start` na pasta nova.
 
 > Se o `npm install` falhar por bloqueio de rede/proxy da empresa, peça liberação para o registro `https://registry.npmjs.org` e para o download de binários do `better-sqlite3`.
@@ -316,7 +316,7 @@ sistemaAvaliadorCooper/
 │   ├── seed.sql                  # Dados fictícios (SQLite)
 │   ├── schema.postgres.sql       # Schema PostgreSQL (migração)
 │   ├── seed.postgres.sql         # Seed PostgreSQL
-│   └── coperalianca.db           # Gerado em tempo de execução
+│   └── cooperalianca.db           # Gerado em tempo de execução
 ├── public/
 │   ├── css/
 │   │   ├── style.css             # Design system compartilhado
@@ -495,16 +495,16 @@ npm install pg
 2. Crie o banco e aplique o schema:
 
 ```bash
-createdb coperalianca
-psql -d coperalianca -f database/schema.postgres.sql
-psql -d coperalianca -f database/seed.postgres.sql   # opcional (dados fictícios)
+createdb cooperalianca
+psql -d cooperalianca -f database/schema.postgres.sql
+psql -d cooperalianca -f database/seed.postgres.sql   # opcional (dados fictícios)
 ```
 
 3. Configure o `.env`:
 
 ```ini
 DB_CLIENT=pg
-DATABASE_URL=postgres://usuario:senha@localhost:5432/coperalianca
+DATABASE_URL=postgres://usuario:senha@localhost:5432/cooperalianca
 DB_SSL=false
 ```
 
@@ -601,5 +601,5 @@ Os três cenários abaixo devem ser executados após `npm run reset` e `npm star
 
 ## 13. Licença e uso
 
-Projeto interno da Coperaliança, desenvolvido para avaliação de colaboradores.
+Projeto interno da Cooperaliança, desenvolvido para avaliação de colaboradores.
 Todos os nomes, CPFs e dados do seed são **fictícios**.

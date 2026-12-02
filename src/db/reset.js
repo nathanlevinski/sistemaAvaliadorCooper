@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const caminhoBanco =
-  process.env.DB_PATH || path.join(__dirname, '..', '..', 'database', 'coperalianca.db');
+  process.env.DB_PATH || path.join(__dirname, '..', '..', 'database', 'cooperalianca.db');
 
 for (const sufixo of ['', '-wal', '-shm']) {
   const arquivo = `${caminhoBanco}${sufixo}`;

@@ -22,7 +22,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const DB_CLIENT = (process.env.DB_CLIENT || 'sqlite').toLowerCase();
 
 const CAMINHO_BANCO_SQLITE =
-  process.env.DB_PATH || path.join(__dirname, '..', '..', 'database', 'coperalianca.db');
+  process.env.DB_PATH || path.join(__dirname, '..', '..', 'database', 'cooperalianca.db');
 
 const CAMINHO_SCHEMA = path.join(
   __dirname,

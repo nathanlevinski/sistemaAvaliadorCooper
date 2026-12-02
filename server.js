@@ -1,6 +1,6 @@
 // =====================================================================
 // server.js
-// Ponto de entrada do Sistema de Avaliação Coperaliança.
+// Ponto de entrada do Sistema de Avaliação Cooperaliança.
 // Executar: npm install && npm start  ->  http://localhost:3000
 // =====================================================================
 
@@ -66,7 +66,7 @@ app.use('/api/fechamentos', require('./src/routes/fechamento.routes'));
 app.use('/api/admin', require('./src/routes/admin.routes'));
 
 app.get('/api/saude', (req, res) => {
-  res.json({ ok: true, servico: 'avaliacao-coperalianca', banco: banco.DB_CLIENT });
+  res.json({ ok: true, servico: 'avaliacao-cooperalianca', banco: banco.DB_CLIENT });
 });
 
 // Raiz -> tela de login.
@@ -120,7 +120,7 @@ async function iniciar() {
   app.listen(PORTA, HOST, () => {
     const ip = resolverIp();
     console.log('');
-    console.log('  Sistema de Avaliação Coperaliança');
+    console.log('  Sistema de Avaliação Cooperaliança');
     console.log('  ----------------------------------');
     console.log(`  Local:   http://localhost:${PORTA}`);
     if (ip) console.log(`  Rede:    http://${ip}:${PORTA}`);

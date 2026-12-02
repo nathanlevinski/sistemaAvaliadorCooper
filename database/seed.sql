@@ -1,5 +1,5 @@
 -- =====================================================================
--- Dados iniciais (seed) - Sistema de Avaliação Coperaliança
+-- Dados iniciais (seed) - Sistema de Avaliação Cooperaliança
 -- Executado automaticamente na primeira inicialização.
 -- Senhas abaixo já estão com hash bcrypt (cost 10).
 --   Admin Master ...... CPF 000.000.000-00 | senha admin123

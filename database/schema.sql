@@ -1,5 +1,5 @@
 -- =====================================================================
--- Sistema de Avaliação Coperaliança - Schema inicial (versão teste)
+-- Sistema de Avaliação Cooperaliança - Schema inicial (versão teste)
 -- ---------------------------------------------------------------------
 -- IMPORTANTE (migração futura para PostgreSQL):
 --   * Este arquivo é escrito em SQL o mais portável possível.
