@@ -44,11 +44,100 @@ O `npm start` executa o script de migração (cria o schema e popula os dados fi
 
 A raiz `/` redireciona para `/pages/login.html`.
 
-### 3.1 Clonar em outro computador (ex.: máquina da empresa)
+### 3.1 Baixar o projeto e rodar em outra máquina (passo a passo)
 
 O projeto está publicado em **https://github.com/nathanlevinski/sistemaAvaliadorCooper**.
+Não é necessário ter Git instalado nesta opção.
 
-Pré-requisitos na outra máquina: **Git** e **Node.js 20 ou superior** ([nodejs.org](https://nodejs.org)).
+#### Passo 1 — Baixar o projeto
+
+1. Abra o link do repositório no navegador da outra máquina.
+2. Clique no botão verde **Code** e depois em **Download ZIP**.
+3. Salve o arquivo, clique com o botão direito e escolha **Extrair Tudo**.
+4. Extraia para um caminho simples, sem espaços, por exemplo:
+   `C:\Coperalianca\sistemaAvaliadorCooper`
+
+> Importante: rode o projeto na pasta **extraída**, não dentro do arquivo ZIP.
+
+#### Passo 2 — Instalar o Node.js (só na primeira vez)
+
+1. Acesse **https://nodejs.org** e baixe a versão **LTS** (20 ou superior).
+2. Instale com as opções padrão (Next → Next → Install).
+3. Abra um terminal novo e confirme:
+   ```bash
+   node -v
+   npm -v
+   ```
+   Devem aparecer as versões (ex.: `v22.x.x` e `10.x.x`).
+
+#### Passo 3 — Abrir o terminal na pasta do projeto
+
+No Windows, abra a pasta extraída no Explorador de Arquivos, clique na barra de endereço, digite `cmd` e pressione **Enter**.
+
+Confirme que está na pasta certa (deve listar o `package.json`):
+```bash
+dir package.json
+```
+
+#### Passo 4 — Instalar as dependências
+
+```bash
+npm install
+```
+
+Aguarde alguns minutos. Será criada a pasta `node_modules` (não vem no ZIP).
+
+#### Passo 5 — Iniciar o sistema
+
+```bash
+npm start
+```
+
+O terminal mostrará algo como:
+
+```
+Local:   http://localhost:3000
+Rede:    http://192.168.x.x:3000
+```
+
+**Mantenha essa janela aberta** enquanto estiver usando o sistema.
+
+#### Passo 6 — Acessar no navegador
+
+1. Abra o navegador na mesma máquina e acesse **http://localhost:3000**.
+2. Entre com o Admin Master:
+   - CPF: `000.000.000-00`
+   - Senha: `admin123`
+
+Na primeira execução o banco `database/coperalianca.db` é criado automaticamente com schema e dados fictícios. O banco **não** vem no ZIP e **não** vai para o GitHub; cada máquina tem o seu banco local.
+
+#### Passo 7 — Acessar de outro celular/computador da mesma rede (opcional)
+
+1. Use o endereço de **Rede** mostrado no terminal (ex.: `http://192.168.3.253:3000`).
+2. Na primeira vez o Windows pode perguntar sobre o firewall: permita o acesso em **Redes privadas**.
+
+#### Passo 8 — Parar o sistema
+
+Volte ao terminal e pressione **Ctrl + C**.
+
+#### Passo 9 — Abrir novamente depois
+
+Não precisa instalar de novo. Basta abrir o terminal na pasta e rodar:
+```bash
+npm start
+```
+
+#### Passo 10 — Atualizar com uma versão nova
+
+1. Baixe o novo ZIP e extraia em outra pasta.
+2. Copie o arquivo `database/coperalianca.db` da pasta antiga para a nova (se quiser manter os dados lançados).
+3. Rode `npm install` e `npm start` na pasta nova.
+
+> Se o `npm install` falhar por bloqueio de rede/proxy da empresa, peça liberação para o registro `https://registry.npmjs.org` e para o download de binários do `better-sqlite3`.
+
+#### Alternativa: clonar com Git
+
+Se a máquina tiver Git instalado:
 
 ```bash
 git clone https://github.com/nathanlevinski/sistemaAvaliadorCooper.git
@@ -57,18 +146,7 @@ npm install
 npm start
 ```
 
-Depois acesse **http://localhost:3000** no navegador dessa máquina.
-
-> Na primeira execução o banco `database/coperalianca.db` é criado automaticamente com o schema e os dados fictícios. O arquivo do banco **não** vai para o GitHub (está no `.gitignore`), então cada computador tem o seu banco local independente.
->
-> Se o `npm install` falhar por bloqueio de rede/proxy da empresa, peça liberação para o registro `https://registry.npmjs.org` e para o download de binários do `better-sqlite3`. Como alternativa, copie a pasta `node_modules` da máquina onde já funciona.
-
-Para atualizar o projeto depois de novas alterações:
-
-```bash
-git pull
-npm install   # apenas se as dependências mudarem
-```
+Para atualizar depois: `git pull`. O restante do passo a passo (Node, `npm start`, acesso) é o mesmo.
 
 ### Scripts disponíveis
 
