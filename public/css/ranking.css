@@ -1,0 +1,134 @@
+/* =====================================================================
+   ranking.css - pódios e classificação
+   ===================================================================== */
+
+#podio-ranking-geral {
+  padding: 0.5rem 0 1rem;
+}
+
+.ranking-minha-posicao {
+  border-top: 1px solid var(--borda);
+  padding-top: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-size: 0.9rem;
+}
+
+.ranking-minha-posicao strong {
+  color: var(--verde);
+  font-size: 1.1rem;
+}
+
+.ranking-posicao-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--laranja);
+  color: var(--verde);
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+/* ---------------------------------------------------------------------
+   Tabela de ranking
+   --------------------------------------------------------------------- */
+.tabela-ranking .posicao {
+  font-weight: 800;
+  color: var(--verde);
+}
+
+.tabela-ranking .posicao--podio {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--laranja-claro);
+  border: 1px solid var(--laranja);
+  color: var(--laranja-escuro);
+}
+
+.tabela-ranking .linha-usuario-atual {
+  background-color: #fff8ee;
+}
+
+.tabela-ranking .linha-usuario-atual td {
+  font-weight: 600;
+}
+
+.tabela-ranking .pontos-fortes {
+  font-weight: 800;
+  color: var(--verde);
+}
+
+/* ---------------------------------------------------------------------
+   Times
+   --------------------------------------------------------------------- */
+.times-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+.time-card {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 0.9rem;
+  background-color: #fbfcfb;
+}
+
+.time-card__lider {
+  font-weight: 700;
+  color: var(--verde);
+  font-size: 0.92rem;
+}
+
+.time-card__meta {
+  font-size: 0.76rem;
+  color: var(--texto-suave);
+  margin-bottom: 0.5rem;
+}
+
+.time-card .podio__item {
+  min-height: 120px;
+  padding: 0.5rem 0.25rem;
+}
+
+.time-card .podio__item--1 {
+  min-height: 145px;
+}
+
+.time-card .podio__avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 0.8rem;
+}
+
+.time-card .podio__item--1 .podio__avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.time-card .podio__nome {
+  font-size: 0.74rem;
+}
+
+.time-card .podio__pontos {
+  font-size: 0.85rem;
+}
+
+@media (min-width: 700px) {
+  .times-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .times-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

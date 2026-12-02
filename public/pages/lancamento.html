@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lançar Evento | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/lancamento.css">
+</head>
+<body>
+  <header id="app-header" class="app-header"></header>
+
+  <main class="container pagina pagina-lancamento">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1>Lançar evento</h1>
+        <p>Selecione a pessoa, o motivo e confirme. Só aparecem pessoas abaixo de você na hierarquia.</p>
+      </div>
+      <div class="cabecalho-pagina__acoes">
+        <a class="btn btn--contorno" href="meu-time.html">Ver meu time</a>
+      </div>
+    </div>
+
+    <div id="aviso-lancamento"></div>
+
+    <div class="passos" aria-label="Etapas do lançamento">
+      <div class="passo-indicador ativo" id="indicador-1">1. Funcionário</div>
+      <div class="passo-indicador" id="indicador-2">2. Motivo</div>
+      <div class="passo-indicador" id="indicador-3">3. Confirmar</div>
+    </div>
+
+    <!-- ETAPA 1: funcionário -->
+    <section class="card" id="passo-1" aria-labelledby="titulo-passo-1">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-passo-1">Quem será avaliado?</h2>
+          <p class="card__subtitulo" id="subtitulo-avaliaveis">Carregando...</p>
+        </div>
+      </div>
+
+      <input
+        class="form-input busca-lancamento"
+        type="search"
+        id="busca-funcionario"
+        placeholder="Buscar por nome, setor ou cargo"
+        aria-label="Buscar funcionário"
+      >
+
+      <div id="lista-funcionarios" class="lista-escolha">
+        <div class="carregando">
+          <span class="spinner"></span>
+          <span>Carregando funcionários...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ETAPA 2: motivo -->
+    <section class="card" id="passo-2" hidden aria-labelledby="titulo-passo-2">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-passo-2">Qual foi o evento?</h2>
+          <p class="card__subtitulo" id="subtitulo-motivos"></p>
+        </div>
+        <button class="btn btn--texto" type="button" id="voltar-1">Trocar funcionário</button>
+      </div>
+
+      <div class="filtros-motivo" role="group" aria-label="Filtrar motivos">
+        <button class="filtro-motivo ativo" type="button" data-filtro="TODOS">Todos</button>
+        <button class="filtro-motivo" type="button" data-filtro="DESCONTO">Descontos</button>
+        <button class="filtro-motivo" type="button" data-filtro="BONUS">Bônus</button>
+      </div>
+
+      <div id="lista-motivos"></div>
+    </section>
+
+    <!-- ETAPA 3: confirmação -->
+    <section class="card" id="passo-3" hidden aria-labelledby="titulo-passo-3">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-passo-3">Confirmar lançamento</h2>
+          <p class="card__subtitulo">Revise os dados antes de confirmar.</p>
+        </div>
+        <button class="btn btn--texto" type="button" id="voltar-2">Trocar motivo</button>
+      </div>
+
+      <dl class="resumo-lancamento">
+        <div class="resumo-lancamento__linha">
+          <dt>Funcionário</dt>
+          <dd id="resumo-funcionario">—</dd>
+        </div>
+        <div class="resumo-lancamento__linha">
+          <dt>Setor / cargo</dt>
+          <dd id="resumo-setor">—</dd>
+        </div>
+        <div class="resumo-lancamento__linha">
+          <dt>Motivo</dt>
+          <dd id="resumo-motivo">—</dd>
+        </div>
+        <div class="resumo-lancamento__linha resumo-lancamento__linha--pontos">
+          <dt>Pontos</dt>
+          <dd id="resumo-pontos">0</dd>
+        </div>
+      </dl>
+
+      <div class="form-linha form-linha--2">
+        <div class="form-grupo">
+          <label class="form-label" for="data-evento">Data do evento <span class="form-obrigatorio">*</span></label>
+          <input class="form-input" type="date" id="data-evento" required>
+          <span class="form-ajuda">A data define o mês do lançamento.</span>
+        </div>
+
+        <div class="form-grupo">
+          <label class="form-label" for="observacao">Observação</label>
+          <textarea class="form-textarea" id="observacao" maxlength="500" placeholder="Descreva o ocorrido (opcional, mas recomendado)"></textarea>
+          <span class="form-ajuda">Máximo de 500 caracteres.</span>
+        </div>
+      </div>
+
+      <div class="aviso aviso--alerta">
+        O lançamento entra imediatamente no extrato do funcionário. Confira o motivo e a data.
+      </div>
+
+      <button class="btn btn--primario btn--bloco btn--grande" type="button" id="botao-confirmar">
+        Confirmar lançamento
+      </button>
+    </section>
+
+    <!-- ETAPA 4: sucesso -->
+    <section class="card passo-resultado" id="passo-4" hidden aria-labelledby="titulo-passo-4">
+      <h2 id="titulo-passo-4">Evento lançado!</h2>
+      <p id="resultado-texto">O lançamento foi registrado com sucesso.</p>
+      <div class="passo-resultado__pontos">
+        <span class="passo-resultado__rotulo">Nova pontuação do funcionário</span>
+        <strong id="resultado-pontos">100</strong>
+      </div>
+      <div class="acoes">
+        <button class="btn btn--primario btn--grande" type="button" id="lancar-outro">Lançar outro evento</button>
+        <a class="btn btn--contorno btn--grande" href="dashboard.html">Voltar ao painel</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/lancamento.js"></script>
+</body>
+</html>

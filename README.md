@@ -1,0 +1,501 @@
+# Sistema de Avaliação Coperaliança
+
+Sistema interno de avaliação mensal de colaboradores da **Coperaliança**.
+Versão de teste local, com dados fictícios, construída em **Node.js + Express + SQLite** e preparada para migrar para **PostgreSQL** sem reescrever os models.
+
+Identidade visual: verde escuro `#1A3C2A`, laranja `#F28C28` e branco. Layout mobile first, com botões grandes e foco no uso em celular no chão de fábrica.
+
+---
+
+## 1. O que o sistema faz
+
+- Cadastro público com aprovação posterior do RH (fluxo `PENDENTE → APROVADO`).
+- Avaliação mensal por **cadeia hierárquica**: cada pessoa avalia somente quem está abaixo dela.
+- Pontuação de **100 pontos** por mês, com descontos, bônus, piso em 0 e teto de bônus de +30.
+- Ranking **geral** e **por time**, com pódio Top 3, desempates e regras de justiça.
+- Fechamento mensal com prévia, publicação, premiação editável e reabertura formal.
+- Histórico permanente por colaborador, promoções e trocas de superior.
+- Painel administrativo com aprovações, usuários, motivos, auditoria e relatórios CSV.
+- Dois níveis de administração: **Admin Master** e **Admin RH**.
+
+---
+
+## 2. Requisitos
+
+- Node.js **18.18 ou superior** (testado no Node 24).
+- npm.
+- Nenhum banco externo é necessário na versão de teste (SQLite embutido).
+
+> Observação: `better-sqlite3` está fixado em `^12.2.0` para funcionar nas versões atuais do Node (20/22/24). Em instalações antigas pode ser necessário compilar o módulo nativo; o `npm install` já resolve isso na maioria dos ambientes.
+
+---
+
+## 3. Como executar
+
+```bash
+npm install
+npm start
+```
+
+O `npm start` executa o script de migração (cria o schema e popula os dados fictícios na primeira vez) e sobe o servidor em:
+
+- Local: **http://localhost:3000**
+- Rede local: o console mostra o IP, algo como `http://192.168.x.x:3000`
+
+A raiz `/` redireciona para `/pages/login.html`.
+
+### Scripts disponíveis
+
+| Script | O que faz |
+| --- | --- |
+| `npm start` | Migra o banco (se necessário) e inicia o servidor na porta 3000. |
+| `npm run dev` | Inicia com `--watch` (reinicia ao alterar arquivos do backend). |
+| `npm run migrate` | Aplica schema + seed (somente se o banco estiver vazio). |
+| `npm run reset` | **Apaga** o banco SQLite local e recria com schema + seed. |
+
+> `npm run reset` é destrutivo: use apenas para limpar dados de teste.
+
+### Configuração opcional
+
+Copie `.env.example` para `.env` e ajuste:
+
+```ini
+PORT=3000
+HOST=0.0.0.0
+JWT_SECRET=troque-este-segredo-antes-de-producao
+COOKIE_SECURE=false
+DB_CLIENT=sqlite
+```
+
+O carregador de `.env` é simples e não depende de pacote externo. Variáveis já definidas no ambiente têm prioridade sobre o arquivo.
+
+---
+
+## 4. Logins de teste (dados fictícios)
+
+Senhas já vêm com hash bcrypt no seed. **Troque todas antes de qualquer uso real.**
+
+| Perfil | Nome | CPF (login) | Senha |
+| --- | --- | --- | --- |
+| Admin Master | Administrador Master | `000.000.000-00` | `admin123` |
+| Admin RH | Ana Ribeiro | `111.111.111-11` | `rh123` |
+| Diretor | Roberto Dias | `999.999.999-99` | `teste123` |
+| Gerente (Desossa) | Ricardo Almeida | `222.222.222-22` | `teste123` |
+| Líder (Desossa) | Carlos Souza | `333.333.333-33` | `teste123` |
+| Colaborador | João Pereira | `444.444.444-44` | `teste123` |
+| Colaboradora | Maria Lima | `555.555.555-55` | `teste123` |
+| Gerente (Embalagem) | Paula Mendes | `666.666.666-66` | `teste123` |
+| Encarregada | Fernanda Rocha | `777.777.777-77` | `teste123` |
+| Colaborador | Pedro Santos | `888.888.888-88` | `teste123` |
+
+### Hierarquia fictícia
+
+```
+Administrador Master (ADMIN_MASTER)
+└── Ana Ribeiro (ADMIN_RH)
+└── Roberto Dias (DIRETOR)
+    ├── Ricardo Almeida (GERENTE - Desossa)
+    │   └── Carlos Souza (LIDER - Desossa)
+    │       ├── João Pereira (COLABORADOR)
+    │       └── Maria Lima (COLABORADOR)
+    └── Paula Mendes (GERENTE - Embalagem)
+        └── Fernanda Rocha (ENCARREGADO)
+            └── Pedro Santos (COLABORADOR)
+```
+
+O login aceita CPF com ou sem máscara; internamente é armazenado apenas com os 11 dígitos.
+
+---
+
+## 5. Regras de negócio
+
+### 5.1 Hierarquia e permissão de avaliação
+
+- A árvore é definida por `usuarios.superior_imediato_id`.
+- **Regra de ouro:** o superior avalia qualquer pessoa da sua cadeia (direta ou indiretamente).
+- Ninguém avalia quem está acima ou fora da própria cadeia.
+- A validação é sempre refeita no backend por `podeAvaliar(avaliadorId, avaliadoId)` em `src/utils/hierarquia.js`. O frontend apenas esconde opções; ele não é a fonte de verdade.
+
+### 5.2 Pontuação
+
+```
+pontuacao_final = 100 - total_descontos + total_bonus
+```
+
+- Piso: **0**. A pontuação nunca fica negativa.
+- Bônus máximo por mês: **+30** (pontuação máxima 130).
+- Alguns motivos de bônus têm teto por grupo (`grupo_limite`), por exemplo:
+  - `ELOGIO`: até +15/mês.
+  - `COBERTURA`: até +15/mês.
+- Os motivos e seus valores ficam na tabela `motivos_pontos` e podem ser configurados pelo Admin Master.
+- Descontos são gravados com valor negativo; bônus, positivo.
+
+### 5.3 Ranking e pódio
+
+- Há **Top 3 por time** e **Top 3 geral da empresa**.
+- Critérios de desempate, nesta ordem:
+  1. menos faltas sem justificativa;
+  2. maior tempo de casa (data de admissão mais antiga);
+  3. decisão administrativa.
+- **Advertência escrita** exclui a pessoa do Top 3.
+- **Falta sem justificativa** impede a 1ª colocação.
+- O campo `premio` é editável pelo administrador após o fechamento.
+
+### 5.4 Fechamento do mês
+
+1. O administrador confere a **prévia** (mês aberto).
+2. Confirma o fechamento: os lançamentos são bloqueados e o ranking é publicado.
+3. O mês seguinte começa automaticamente com 100 pontos (não existe "virada" manual).
+4. Reabertura somente pelo **Admin Master**, com motivo obrigatório, registrada em `fechamentos_mes` e na auditoria.
+5. O histórico nunca é apagado: resultados fechados ficam em `resultados_mes`.
+
+### 5.5 Permissões de visualização
+
+| Perfil | O que enxerga |
+| --- | --- |
+| Admin Master / Admin RH | Todos os usuários, resultados, relatórios e auditoria. |
+| Diretor / Gerente | Própria cadeia (diretos e indiretos) + pódio público. |
+| Líder / Encarregado / Supervisor | Próprios liderados + pódio público. |
+| Colaborador | Próprios dados, próprio extrato e pódio público Top 3. |
+
+### 5.6 Admin Master x Admin RH
+
+**Admin Master** — poder total:
+- cria e gerencia administradores;
+- altera valores e motivos de pontos;
+- reabre meses fechados;
+- exclui logicamente usuários;
+- acessa toda a auditoria e relatórios.
+
+**Admin RH** — operação do dia a dia:
+- aprova/reprova cadastros;
+- cria e edita usuários não administradores;
+- lança e corrige pontos;
+- fecha meses e edita prêmios;
+- exporta relatórios.
+
+Toda ação restrita ao Master responde com a mensagem:
+`Ação restrita ao Admin Master`
+
+---
+
+## 6. Telas
+
+| Arquivo | Finalidade |
+| --- | --- |
+| `public/pages/login.html` | Login por CPF e senha; redireciona se já houver sessão. |
+| `public/pages/cadastro.html` | Cadastro público com superior imediato obrigatório. |
+| `public/pages/dashboard.html` | Painel pessoal: pontos, posições, prêmio, extrato e pódios. |
+| `public/pages/meu-time.html` | Lista de vinculados diretos e indiretos, com busca. |
+| `public/pages/lancamento.html` | Wizard de lançamento em 3 toques: pessoa → motivo → confirmar. |
+| `public/pages/ranking.html` | Pódio geral, pódio do time, classificação e times. |
+| `public/pages/historico.html` | Extrato por mês, linha do tempo mensal e carreira. |
+| `public/pages/admin.html` | Painel com abas: visão geral, pendentes, usuários, motivos, auditoria, relatórios e fechamento. |
+| `public/pages/fechamento.html` | Prévia, fechamento, resultado publicado, prêmios e reabertura. |
+
+Cada página possui seu próprio CSS em `public/css/` e seu próprio JS em `public/js/`. O arquivo `public/css/style.css` concentra o design system e `public/js/comum.js` concentra utilitários compartilhados (requisições, navegação, formatação, toast, modal e pódio).
+
+HTML não contém CSS nem JavaScript embutido; os arquivos têm apenas estrutura, estilo ou comportamento, respectivamente.
+
+---
+
+## 7. Estrutura do projeto
+
+```
+sistemaAvaliadorCooper/
+├── server.js                     # Entrada do Express (estáticos + API + erros)
+├── package.json
+├── .env.example
+├── .gitignore
+├── database/
+│   ├── schema.sql                # Schema SQLite
+│   ├── seed.sql                  # Dados fictícios (SQLite)
+│   ├── schema.postgres.sql       # Schema PostgreSQL (migração)
+│   ├── seed.postgres.sql         # Seed PostgreSQL
+│   └── coperalianca.db           # Gerado em tempo de execução
+├── public/
+│   ├── css/
+│   │   ├── style.css             # Design system compartilhado
+│   │   ├── login.css
+│   │   ├── cadastro.css
+│   │   ├── dashboard.css
+│   │   ├── meu-time.css
+│   │   ├── lancamento.css
+│   │   ├── ranking.css
+│   │   ├── historico.css
+│   │   ├── admin.css
+│   │   └── fechamento.css
+│   ├── js/
+│   │   ├── comum.js              # API, sessão, navegação, helpers
+│   │   ├── auth.js
+│   │   ├── cadastro.js
+│   │   ├── dashboard.js
+│   │   ├── meu-time.js
+│   │   ├── lancamento.js
+│   │   ├── ranking.js
+│   │   ├── historico.js
+│   │   ├── admin.js
+│   │   └── fechamento.js
+│   └── pages/
+│       ├── login.html
+│       ├── cadastro.html
+│       ├── dashboard.html
+│       ├── meu-time.html
+│       ├── lancamento.html
+│       ├── ranking.html
+│       ├── historico.html
+│       ├── admin.html
+│       └── fechamento.html
+└── src/
+    ├── config/
+    │   └── database.js           # CAMADA ÚNICA DE ACESSO AO BANCO
+    ├── controllers/
+    │   ├── auth.controller.js
+    │   ├── usuarios.controller.js
+    │   ├── pontos.controller.js
+    │   ├── ranking.controller.js
+    │   ├── fechamento.controller.js
+    │   └── admin.controller.js
+    ├── db/
+    │   ├── migrate.js            # Cria schema + seed
+    │   └── reset.js              # Recria o banco de teste
+    ├── middlewares/
+    │   ├── auth.middleware.js    # JWT no cookie httpOnly
+    │   └── permissao.middleware.js
+    ├── models/
+    │   ├── usuario.model.js
+    │   ├── ponto.model.js
+    │   └── fechamento.model.js
+    ├── routes/
+    │   ├── auth.routes.js
+    │   ├── usuarios.routes.js
+    │   ├── pontos.routes.js
+    │   ├── ranking.routes.js
+    │   ├── fechamento.routes.js
+    │   └── admin.routes.js
+    └── utils/
+        ├── auditoria.js
+        ├── calcularPontos.js
+        ├── datas.js
+        ├── hierarquia.js
+        ├── http.js
+        ├── rede.js
+        └── validacao.js
+```
+
+### Arquivos adicionados além da árvore original
+
+Foram incluídos arquivos pequenos e justificados:
+
+- `src/db/migrate.js` e `src/db/reset.js`: inicialização e limpeza do banco de teste.
+- `src/controllers/admin.controller.js`: concentra estatísticas, auditoria e geração de CSV.
+- `src/utils/*`: datas, validação, auditoria, hierarquia, respostas HTTP e descoberta de IP da rede.
+- `public/js/comum.js`: utilitários compartilhados entre páginas.
+- CSS e JS por página: a árvore original não listava todos, mas o requisito "cada página com seu próprio CSS e JS" exigiu criá-los.
+- `database/schema.postgres.sql` e `database/seed.postgres.sql`: caminho de migração para PostgreSQL.
+- Coluna `lancamentos_pontos.mes_ano`: derivada de `data_evento`, usada para indexação, consultas mensais e trava de mês fechado.
+
+---
+
+## 8. API (resumo)
+
+Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly` chamado `cooper_token` (validade de 12 horas).
+
+### Autenticação
+
+| Método | Rota | Acesso |
+| --- | --- | --- |
+| POST | `/api/auth/cadastro` | Público |
+| POST | `/api/auth/login` | Público |
+| POST | `/api/auth/logout` | Sessão |
+| GET | `/api/auth/sessao` | Público (responde 200 com `autenticado: true/false`) |
+| GET | `/api/auth/me` | Sessão |
+| GET | `/api/auth/superiores` | Público (cadastro) |
+| GET | `/api/auth/opcoes-cadastro` | Público |
+
+### Usuários
+
+| Método | Rota | Acesso |
+| --- | --- | --- |
+| GET | `/api/usuarios` | Admin |
+| GET | `/api/usuarios/pendentes` | Admin |
+| GET | `/api/usuarios/avaliaveis` | Sessão (retorna apenas a própria cadeia) |
+| GET | `/api/usuarios/meu-time` | Sessão |
+| POST | `/api/usuarios` | Admin |
+| GET | `/api/usuarios/:id` | Sessão (respeita hierarquia) |
+| GET | `/api/usuarios/:id/historico` | Sessão (respeita hierarquia) |
+| PUT | `/api/usuarios/:id` | Admin |
+| PUT | `/api/usuarios/:id/senha` | Admin |
+| PATCH | `/api/usuarios/:id/tipo` | Admin |
+| PATCH | `/api/usuarios/:id/status` | Admin |
+| POST | `/api/usuarios/:id/aprovar` | Admin |
+| POST | `/api/usuarios/:id/reprovar` | Admin |
+| DELETE | `/api/usuarios/:id` | **Somente Master** (exclusão lógica) |
+
+### Pontos
+
+| Método | Rota | Acesso |
+| --- | --- | --- |
+| GET | `/api/pontos/motivos` | Sessão |
+| POST/PUT/DELETE | `/api/pontos/motivos[/:id]` | **Somente Master** |
+| POST | `/api/pontos/lancamentos` | Sessão (valida hierarquia e travas) |
+| GET | `/api/pontos/lancamentos` | Sessão |
+| DELETE | `/api/pontos/lancamentos/:id` | Admin |
+| GET | `/api/pontos/extrato` | Sessão (respeita hierarquia) |
+| GET | `/api/pontos/painel` | Sessão |
+
+### Ranking e fechamento
+
+| Método | Rota | Acesso |
+| --- | --- | --- |
+| GET | `/api/ranking` | Sessão |
+| GET | `/api/ranking/podio` | Sessão |
+| GET | `/api/fechamentos` | Admin |
+| GET | `/api/fechamentos/:mes/status` | Sessão |
+| GET | `/api/fechamentos/:mes/preview` | Admin |
+| GET | `/api/fechamentos/:mes/resultados` | Sessão (filtra por permissão) |
+| GET | `/api/fechamentos/:mes/resumo` | Admin |
+| POST | `/api/fechamentos/:mes/fechar` | Admin |
+| POST | `/api/fechamentos/:mes/reabrir` | **Somente Master** |
+| PUT | `/api/fechamentos/resultados/:id/premio` | Admin |
+
+### Administração e relatórios
+
+| Método | Rota | Acesso |
+| --- | --- | --- |
+| GET | `/api/admin/estatisticas` | Admin |
+| GET | `/api/admin/auditoria` | Admin |
+| GET | `/api/admin/usuarios-visiveis` | Admin |
+| GET | `/api/admin/relatorios/mensal.csv` | Admin |
+| GET | `/api/admin/relatorios/funcionario.csv` | Admin |
+| GET | `/api/admin/relatorios/premiacoes.csv` | Admin |
+| GET | `/api/admin/relatorios/auditoria.csv` | Admin |
+| GET | `/api/admin/relatorios/time.csv` | Admin |
+
+Os CSVs são separados por `;`, com BOM UTF-8, para abrir corretamente no Excel em português.
+
+---
+
+## 9. Migração para PostgreSQL
+
+A aplicação foi escrita para que **somente a camada de acesso ao banco** precise mudar. Nenhum model importa `better-sqlite3` ou `pg` diretamente; todos usam `src/config/database.js`.
+
+### Passos
+
+1. Instale o driver:
+
+```bash
+npm install pg
+```
+
+2. Crie o banco e aplique o schema:
+
+```bash
+createdb coperalianca
+psql -d coperalianca -f database/schema.postgres.sql
+psql -d coperalianca -f database/seed.postgres.sql   # opcional (dados fictícios)
+```
+
+3. Configure o `.env`:
+
+```ini
+DB_CLIENT=pg
+DATABASE_URL=postgres://usuario:senha@localhost:5432/coperalianca
+DB_SSL=false
+```
+
+4. Suba a aplicação normalmente:
+
+```bash
+npm start
+```
+
+### O que já está preparado
+
+- `src/config/database.js` converte os placeholders `?` para `$1, $2...` no PostgreSQL.
+- As transações usam `AsyncLocalStorage` para que todas as queries de um bloco usem a mesma conexão no pool.
+- Datas são gravadas como texto ISO, aceito nativamente pelo PostgreSQL.
+- Os models usam apenas SQL padrão: `INSERT ... RETURNING`, `ON CONFLICT`, `COUNT`, `SUM`, `CASE`, `LIKE`.
+- O schema PostgreSQL está em `database/schema.postgres.sql` e o seed em `database/seed.postgres.sql`.
+
+### Cuidados na migração
+
+- Se você criar as tabelas manualmente, mantenha os mesmos nomes de colunas usados nos models.
+- As flags `ativo` e `advertido` são `SMALLINT` (0/1), e não `BOOLEAN`, para preservar o comportamento numérico do SQLite.
+- Faça backup antes de migrar dados reais.
+- A versão de teste não possui integração com Active Directory; o ponto de integração está marcado com `TODO: integrar LDAP/AD futuramente` em `src/controllers/auth.controller.js`.
+
+---
+
+## 10. Testes manuais obrigatórios
+
+Os três cenários abaixo devem ser executados após `npm run reset` e `npm start`.
+
+### Cenário 1 — Líder tentando avaliar fora da cadeia: **bloqueado**
+
+1. Entre como **Carlos Souza** (`333.333.333-33` / `teste123`).
+2. Abra **Lançar Evento**.
+3. Verifique que apenas João e Maria aparecem na lista.
+4. (API) Tente lançar para Pedro (`88888888888`, fora da cadeia):
+   ```bash
+   curl -X POST http://localhost:3000/api/pontos/lancamentos ^
+     -H "Content-Type: application/json" ^
+     -b cookies.txt -d "{\"avaliado_id\":10,\"motivo_id\":1,\"data_evento\":\"2026-12-01\"}"
+   ```
+   Resultado esperado: **HTTP 403** com mensagem de permissão.
+
+### Cenário 2 — Colaborador tentando avaliar: **bloqueado**
+
+1. Entre como **João Pereira** (`444.444.444-44` / `teste123`).
+2. O menu não deve exibir **Lançar Evento**.
+3. Acesse `/pages/lancamento.html` diretamente: a lista de avaliáveis deve vir vazia.
+4. (API) `POST /api/pontos/lancamentos` para qualquer pessoa retorna **403**.
+
+### Cenário 3 — Gerente avaliando a cadeia inteira: **permitido**
+
+1. Entre como **Ricardo Almeida** (`222.222.222-22` / `teste123`).
+2. Abra **Lançar Evento** e confirme que aparecem Carlos, João e Maria.
+3. Lance, por exemplo, "Atraso até 15 minutos" para o João.
+4. Abra o **Histórico** de João e confirme o lançamento e o desconto.
+5. Confirme que o painel de João reflete a nova pontuação.
+
+### Verificações complementares
+
+- **Admin RH x Master**: entre como Ana (RH) e tente reabrir um mês fechado ou alterar valor de motivo; deve receber `Ação restrita ao Admin Master`.
+- **Bônus**: lance bônus até o teto e verifique o limite de +30/mês e os grupos `ELOGIO`/`COBERTURA`.
+- **Fechamento**: com o Master, feche um mês na tela `fechamento.html`, confira o pódio e o bloqueio de novos lançamentos; reabra com motivo e confira a auditoria.
+- **Privacidade**: como colaborador, `/api/ranking` deve retornar apenas o pódio público e a própria posição; a lista completa é exclusiva de administradores.
+- **Relatórios**: baixe os CSVs no painel admin e confira a abertura no Excel.
+
+---
+
+## 11. Segurança e limitações desta versão
+
+- Versão de **teste local**, com dados fictícios. Não use em produção sem revisar as configurações.
+- Autenticação própria (bcrypt + JWT em cookie `httpOnly`). **Ainda não há integração com LDAP/AD.**
+- Troque `JWT_SECRET` e todas as senhas do seed antes de qualquer uso real.
+- Use `COOKIE_SECURE=true` somente quando a aplicação estiver atrás de HTTPS.
+- A exclusão de usuários é **lógica** (`status = INATIVO`) para preservar histórico.
+- O banco SQLite usa WAL e `foreign_keys = ON`.
+- Não há upload de arquivos, envio de e-mail nem integração com folha de pagamento nesta versão.
+
+---
+
+## 12. Solução de problemas
+
+| Sintoma | Causa provável | Solução |
+| --- | --- | --- |
+| `EADDRINUSE` na porta 3000 | Outra instância rodando | Encerre o processo ou defina `PORT` no `.env`. |
+| Erro ao instalar `better-sqlite3` | Node muito antigo ou sem build tools | Atualize o Node (recomendado 20+) e rode `npm install` novamente. |
+| Login diz "cadastro pendente" | Usuário não aprovado | Entre como Admin RH/Master e aprove em **Pendentes**. |
+| Lista de avaliáveis vazia | Usuário não possui subordinados | Confira o `superior_imediato_id` no painel admin. |
+| Mês não fecha | Sem funcionários avaliáveis ou mês futuro | Verifique os cadastros aprovados e a data do mês. |
+| Pontos não mudam | Mês fechado | Peça ao Admin Master para reabrir com motivo. |
+| Banco corrompido após testes | Dados de teste inconsistentes | `npm run reset` para recriar. |
+
+---
+
+## 13. Licença e uso
+
+Projeto interno da Coperaliança, desenvolvido para avaliação de colaboradores.
+Todos os nomes, CPFs e dados do seed são **fictícios**.

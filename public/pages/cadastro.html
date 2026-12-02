@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cadastro | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/cadastro.css">
+</head>
+<body class="pagina-cadastro">
+  <header class="cadastro-topo">
+    <a class="marca" href="login.html">
+      <span class="marca__logo">C</span>
+      <span class="marca__texto">
+        <span class="marca__nome">Coperaliança</span>
+        <span class="marca__sistema">Avaliação de Colaboradores</span>
+      </span>
+    </a>
+    <a class="btn btn--contorno btn--pequeno" href="login.html">Voltar ao login</a>
+  </header>
+
+  <main class="container pagina">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1>Cadastro de colaborador</h1>
+        <p>Preencha seus dados. O acesso é liberado após aprovação do RH.</p>
+      </div>
+    </div>
+
+    <div class="card" id="cadastro-card">
+      <div id="cadastro-aviso" class="aviso aviso--erro" role="alert" hidden></div>
+
+      <form id="form-cadastro" novalidate>
+        <div class="form-linha form-linha--2">
+          <div class="form-grupo">
+            <label class="form-label" for="nome_completo">Nome completo <span class="form-obrigatorio">*</span></label>
+            <input class="form-input" id="nome_completo" name="nome_completo" type="text" autocomplete="name" required>
+          </div>
+
+          <div class="form-grupo">
+            <label class="form-label" for="cpf">CPF <span class="form-obrigatorio">*</span></label>
+            <input class="form-input" id="cpf" name="cpf" type="text" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" autocomplete="username" required>
+            <span class="form-ajuda">O CPF será seu login.</span>
+          </div>
+        </div>
+
+        <div class="form-linha form-linha--2">
+          <div class="form-grupo">
+            <label class="form-label" for="telefone">Telefone</label>
+            <input class="form-input" id="telefone" name="telefone" type="tel" maxlength="15" placeholder="(00) 00000-0000" autocomplete="tel">
+          </div>
+
+          <div class="form-grupo">
+            <label class="form-label" for="data_admissao">Data de admissão</label>
+            <input class="form-input" id="data_admissao" name="data_admissao" type="date">
+            <span class="form-ajuda">Usada como critério de desempate no ranking.</span>
+          </div>
+        </div>
+
+        <div class="form-linha form-linha--2">
+          <div class="form-grupo">
+            <label class="form-label" for="setor">Setor</label>
+            <select class="form-select" id="setor" name="setor">
+              <option value="">Selecione...</option>
+            </select>
+          </div>
+
+          <div class="form-grupo">
+            <label class="form-label" for="cargo">Cargo</label>
+            <input class="form-input" id="cargo" name="cargo" type="text" placeholder="Ex.: Auxiliar de Desossa">
+          </div>
+        </div>
+
+        <div class="form-linha form-linha--2">
+          <div class="form-grupo">
+            <label class="form-label" for="tipo_usuario">Tipo de usuário <span class="form-obrigatorio">*</span></label>
+            <select class="form-select" id="tipo_usuario" name="tipo_usuario" required>
+              <option value="">Selecione...</option>
+            </select>
+            <span class="form-ajuda">Perfis administrativos são criados apenas pelo Admin Master.</span>
+          </div>
+
+          <div class="form-grupo">
+            <label class="form-label" for="superior_imediato_id">Superior imediato <span class="form-obrigatorio">*</span></label>
+            <select class="form-select" id="superior_imediato_id" name="superior_imediato_id" required>
+              <option value="">Carregando...</option>
+            </select>
+            <span class="form-ajuda">É este vínculo que define quem pode avaliar você.</span>
+          </div>
+        </div>
+
+        <hr class="divisor">
+
+        <div class="form-linha form-linha--2">
+          <div class="form-grupo">
+            <label class="form-label" for="senha">Senha <span class="form-obrigatorio">*</span></label>
+            <input class="form-input" id="senha" name="senha" type="password" autocomplete="new-password" minlength="6" required>
+            <span class="form-ajuda">Mínimo de 6 caracteres.</span>
+          </div>
+
+          <div class="form-grupo">
+            <label class="form-label" for="confirmar_senha">Confirmar senha <span class="form-obrigatorio">*</span></label>
+            <input class="form-input" id="confirmar_senha" name="confirmar_senha" type="password" autocomplete="new-password" minlength="6" required>
+          </div>
+        </div>
+
+        <div class="acoes acoes--cadastro">
+          <button class="btn btn--primario btn--grande" type="submit" id="botao-cadastrar">Enviar cadastro</button>
+          <a class="btn btn--contorno btn--grande" href="login.html">Cancelar</a>
+        </div>
+      </form>
+    </div>
+
+    <div class="card cadastro-sucesso" id="cadastro-sucesso" hidden>
+      <h2>Cadastro enviado!</h2>
+      <p>Seu cadastro ficou <strong>pendente de aprovação</strong>. Assim que o RH aprovar, você poderá entrar com seu CPF e senha.</p>
+      <a class="btn btn--primario" href="login.html">Ir para o login</a>
+    </div>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/cadastro.js"></script>
+</body>
+</html>

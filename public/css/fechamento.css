@@ -1,0 +1,122 @@
+/* =====================================================================
+   fechamento.css - tela de fechamento mensal
+   ===================================================================== */
+
+.fechamento-situacao__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+/* ---------------------------------------------------------------------
+   Fluxo do fechamento (3 etapas)
+   --------------------------------------------------------------------- */
+.fechamento-fluxo {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.fechamento-etapa {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background-color: #fbfcfb;
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.fechamento-etapa.ativo {
+  border-color: var(--laranja);
+  background-color: var(--laranja-claro);
+  color: var(--verde);
+  font-weight: 700;
+}
+
+.fechamento-etapa.concluido {
+  border-color: var(--verde-medio);
+  background-color: var(--verde-claro);
+  color: var(--verde);
+}
+
+.fechamento-etapa__numero {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: var(--branco);
+  border: 1px solid currentColor;
+  font-weight: 800;
+  font-size: 0.78rem;
+  flex: none;
+}
+
+.fechamento-etapa.ativo .fechamento-etapa__numero {
+  background-color: var(--laranja);
+  border-color: var(--laranja);
+  color: var(--verde);
+}
+
+.fechamento-etapa.concluido .fechamento-etapa__numero {
+  background-color: var(--verde-medio);
+  border-color: var(--verde-medio);
+  color: var(--branco);
+}
+
+/* ---------------------------------------------------------------------
+   Tabelas
+   --------------------------------------------------------------------- */
+#preview-tabela .tabela,
+#publicado-tabela .tabela {
+  min-width: 720px;
+}
+
+.premio-campo {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  min-width: 180px;
+}
+
+.premio-campo .form-input {
+  min-height: 34px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.premio-campo .btn {
+  white-space: nowrap;
+}
+
+.linha-podio td {
+  background-color: #fffaf3;
+}
+
+.linha-podio .posicao {
+  font-weight: 800;
+  color: var(--laranja-escuro);
+}
+
+/* ---------------------------------------------------------------------
+   Aviso de mês fechado
+   --------------------------------------------------------------------- */
+.fechamento-fechado-aviso {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+@media (min-width: 640px) {
+  .fechamento-fluxo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

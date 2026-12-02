@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ranking | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/ranking.css">
+</head>
+<body>
+  <header id="app-header" class="app-header"></header>
+
+  <main class="container pagina">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1>Ranking e pódio</h1>
+        <p>Classificação de <strong id="mes-ranking">—</strong> por time e geral.</p>
+      </div>
+      <div class="cabecalho-pagina__acoes">
+        <div class="filtro-mes">
+          <label class="form-label" for="mes-ranking-input">Mês</label>
+          <input class="form-input" type="month" id="mes-ranking-input">
+        </div>
+      </div>
+    </div>
+
+    <div id="aviso-ranking"></div>
+
+    <section class="card" aria-labelledby="titulo-podio-geral">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-podio-geral">Pódio geral da empresa</h2>
+          <p class="card__subtitulo" id="subtitulo-podio-geral">Top 3 do mês</p>
+        </div>
+        <span class="badge badge--cinza" id="status-ranking">Carregando</span>
+      </div>
+      <div id="podio-ranking-geral"></div>
+      <div id="minha-posicao" class="ranking-minha-posicao" hidden></div>
+    </section>
+
+    <section class="card mt-1" id="card-meu-time" hidden aria-labelledby="titulo-podio-time">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-podio-time">Meu time</h2>
+          <p class="card__subtitulo" id="subtitulo-podio-time"></p>
+        </div>
+        <a class="btn btn--texto" href="meu-time.html">Ver todos</a>
+      </div>
+      <div id="podio-ranking-time"></div>
+      <div id="tabela-ranking-time" class="tabela-wrapper mt-1"></div>
+    </section>
+
+    <section class="card mt-1" id="card-tabela-geral" hidden aria-labelledby="titulo-tabela-geral">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-tabela-geral">Classificação geral</h2>
+          <p class="card__subtitulo">Todos os funcionários avaliados no mês</p>
+        </div>
+      </div>
+      <div id="tabela-ranking-geral" class="tabela-wrapper"></div>
+    </section>
+
+    <section class="card mt-1" id="card-times" hidden aria-labelledby="titulo-times">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-times">Pódio por time</h2>
+          <p class="card__subtitulo">Top 3 de cada avaliador</p>
+        </div>
+      </div>
+      <div class="times-grid" id="lista-times"></div>
+    </section>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/ranking.js"></script>
+</body>
+</html>

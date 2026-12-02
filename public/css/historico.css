@@ -1,0 +1,140 @@
+/* =====================================================================
+   historico.css - extrato, linha do tempo mensal e carreira
+   ===================================================================== */
+
+.historico-pontos {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.75rem;
+  background-color: #fbfcfb;
+}
+
+.historico-pontos__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.historico-pontos__valor {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--verde);
+  line-height: 1;
+}
+
+.historico-pontos__detalhes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  font-size: 0.82rem;
+  color: var(--texto-suave);
+  margin-top: 0.55rem;
+}
+
+.historico-pontos__detalhes strong {
+  color: var(--texto);
+}
+
+.historico-pontos__posicoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+#extrato-historico {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* ---------------------------------------------------------------------
+   Linha do tempo
+   --------------------------------------------------------------------- */
+.timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.timeline__item {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid var(--borda);
+  padding: 0.55rem 0 0.55rem 0.8rem;
+  font-family: inherit;
+  font-size: 0.86rem;
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.timeline__item:hover {
+  border-left-color: var(--laranja);
+  background-color: #fafbfa;
+}
+
+.timeline__item--estatico {
+  cursor: default;
+}
+
+.timeline__item--estatico:hover {
+  background: transparent;
+  border-left-color: var(--borda);
+}
+
+.timeline__marcador {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: var(--verde-claro);
+  color: var(--verde);
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex: none;
+}
+
+.timeline__conteudo {
+  flex: 1;
+  min-width: 0;
+}
+
+.timeline__titulo {
+  font-weight: 700;
+  color: var(--verde);
+}
+
+.timeline__meta {
+  font-size: 0.76rem;
+  color: var(--texto-suave);
+}
+
+.timeline__extra {
+  font-size: 0.76rem;
+  color: var(--texto-suave);
+}
+
+.timeline__pontos {
+  font-weight: 800;
+  color: var(--verde-medio);
+  white-space: nowrap;
+}
+
+@media (min-width: 900px) {
+  .historico-pontos {
+    padding: 1rem 1.25rem;
+  }
+
+  .historico-pontos__valor {
+    font-size: 2.4rem;
+  }
+}

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fechamento Mensal | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/fechamento.css">
+</head>
+<body>
+  <header id="app-header" class="app-header"></header>
+
+  <main class="container pagina">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1>Fechamento mensal</h1>
+        <p>Congele os pontos do mês, revise o ranking e publique o pódio.</p>
+      </div>
+      <div class="cabecalho-pagina__acoes">
+        <div class="filtro-mes">
+          <label class="form-label" for="mes-fechamento">Mês</label>
+          <input class="form-input" type="month" id="mes-fechamento">
+        </div>
+        <a class="btn btn--contorno" href="admin.html">Voltar ao painel</a>
+      </div>
+    </div>
+
+    <div id="aviso-fechamento"></div>
+
+    <!-- SITUAÇÃO DO MÊS -->
+    <section class="card fechamento-situacao" aria-labelledby="titulo-situacao">
+      <div class="fechamento-situacao__topo">
+        <div>
+          <h2 class="card__titulo" id="titulo-situacao">Situação do mês</h2>
+          <p class="card__subtitulo" id="subtitulo-situacao">Consultando...</p>
+        </div>
+        <span class="badge badge--cinza" id="badge-situacao">Carregando</span>
+      </div>
+
+      <div class="fechamento-fluxo" aria-label="Etapas do fechamento">
+        <div class="fechamento-etapa" id="etapa-calcular">
+          <span class="fechamento-etapa__numero">1</span>
+          <span class="fechamento-etapa__texto">Conferir lançamentos</span>
+        </div>
+        <div class="fechamento-etapa" id="etapa-revisar">
+          <span class="fechamento-etapa__numero">2</span>
+          <span class="fechamento-etapa__texto">Revisar ranking</span>
+        </div>
+        <div class="fechamento-etapa" id="etapa-publicar">
+          <span class="fechamento-etapa__numero">3</span>
+          <span class="fechamento-etapa__texto">Publicar resultado</span>
+        </div>
+      </div>
+
+      <div class="aviso aviso--info">
+        Ao fechar o mês, novos lançamentos ficam bloqueados e o ranking é publicado.
+        A reabertura é exclusiva do <strong>Admin Master</strong> e exige motivo registrado na auditoria.
+      </div>
+    </section>
+
+    <!-- PRÉVIA (mês aberto) -->
+    <section class="card mt-1" id="card-preview" hidden aria-labelledby="titulo-preview">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-preview">Prévia do fechamento</h2>
+          <p class="card__subtitulo" id="subtitulo-preview">Este é o resultado que será publicado.</p>
+        </div>
+        <button class="btn btn--primario btn--grande" type="button" id="botao-fechar">
+          Fechar mês
+        </button>
+      </div>
+
+      <div class="grid grid--3">
+        <div class="kpi">
+          <div class="kpi__rotulo">Avaliados</div>
+          <div class="kpi__valor" id="preview-total">—</div>
+          <div class="kpi__nota">funcionários no ranking</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Elegíveis ao Top 3</div>
+          <div class="kpi__valor" id="preview-elegiveis">—</div>
+          <div class="kpi__nota">sem advertência escrita</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Média de pontos</div>
+          <div class="kpi__valor" id="preview-media">—</div>
+          <div class="kpi__nota">no mês selecionado</div>
+        </div>
+      </div>
+
+      <h3 class="mt-2">Pódio que será publicado</h3>
+      <div id="preview-podio"></div>
+
+      <h3 class="mt-2">Ranking completo</h3>
+      <div id="preview-tabela" class="tabela-wrapper">
+        <div class="carregando">
+          <span class="spinner"></span>
+          <span>Calculando prévia...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULTADO PUBLICADO (mês fechado) -->
+    <section class="card mt-1" id="card-publicado" hidden aria-labelledby="titulo-publicado">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-publicado">Resultado publicado</h2>
+          <p class="card__subtitulo" id="subtitulo-publicado">Ranking congelado do mês.</p>
+        </div>
+        <button class="btn btn--perigo" type="button" id="botao-reabrir" hidden>
+          Reabrir mês
+        </button>
+      </div>
+
+      <div class="grid grid--3">
+        <div class="kpi">
+          <div class="kpi__rotulo">Avaliados</div>
+          <div class="kpi__valor" id="publicado-total">—</div>
+          <div class="kpi__nota">funcionários no ranking</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Média de pontos</div>
+          <div class="kpi__valor" id="publicado-media">—</div>
+          <div class="kpi__nota">no mês fechado</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Advertidos</div>
+          <div class="kpi__valor" id="publicado-advertidos">—</div>
+          <div class="kpi__nota">fora do Top 3</div>
+        </div>
+      </div>
+
+      <h3 class="mt-2">Pódio publicado</h3>
+      <div id="publicado-podio"></div>
+
+      <h3 class="mt-2">Resultados e premiação</h3>
+      <p class="card__subtitulo">O prêmio pode ser editado apenas para o Top 3.</p>
+      <div id="publicado-tabela" class="tabela-wrapper"></div>
+    </section>
+
+    <!-- HISTÓRICO -->
+    <section class="card mt-1" aria-labelledby="titulo-historico">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-historico">Histórico de fechamentos</h2>
+          <p class="card__subtitulo">Registros permanentes, com autor e reaberturas.</p>
+        </div>
+      </div>
+      <div id="tabela-historico" class="tabela-wrapper">
+        <div class="carregando">
+          <span class="spinner"></span>
+          <span>Carregando histórico...</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/fechamento.js"></script>
+</body>
+</html>

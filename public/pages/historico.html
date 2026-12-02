@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Histórico | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/historico.css">
+</head>
+<body>
+  <header id="app-header" class="app-header"></header>
+
+  <main class="container pagina">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1 id="titulo-historico">Histórico</h1>
+        <p id="subtitulo-historico">Meses fechados, pontuação e movimentações de carreira.</p>
+      </div>
+    </div>
+
+    <div id="aviso-historico"></div>
+
+    <section class="card" id="card-selecao" hidden aria-labelledby="titulo-selecao">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-selecao">Selecionar funcionário</h2>
+          <p class="card__subtitulo">Você só pode consultar pessoas da sua cadeia.</p>
+        </div>
+      </div>
+      <div class="form-linha form-linha--2">
+        <div class="form-grupo mb-0">
+          <label class="form-label" for="busca-colaborador">Buscar por nome ou CPF</label>
+          <input class="form-input" type="search" id="busca-colaborador" placeholder="Digite para filtrar...">
+        </div>
+        <div class="form-grupo mb-0">
+          <label class="form-label" for="seletor-colaborador">Funcionário</label>
+          <select class="form-select" id="seletor-colaborador"></select>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mt-1" aria-labelledby="titulo-extrato-historico">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo" id="titulo-extrato-historico">Extrato do mês</h2>
+          <p class="card__subtitulo" id="subtitulo-extrato">Escolha o mês para consultar</p>
+        </div>
+        <div class="filtro-mes">
+          <label class="form-label" for="mes-historico">Mês</label>
+          <input class="form-input" type="month" id="mes-historico">
+        </div>
+      </div>
+
+      <div class="historico-pontos" id="historico-pontos">
+        <div class="carregando">
+          <span class="spinner"></span>
+          <span>Carregando histórico...</span>
+        </div>
+      </div>
+      <div id="extrato-historico"></div>
+    </section>
+
+    <div class="grid grid--2-1 mt-1">
+      <section class="card" aria-labelledby="titulo-meses">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo" id="titulo-meses">Linha do tempo mensal</h2>
+            <p class="card__subtitulo">Meses fechados são preservados permanentemente</p>
+          </div>
+        </div>
+        <div id="timeline-meses">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando...</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="titulo-cargos">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo" id="titulo-cargos">Carreira</h2>
+            <p class="card__subtitulo">Promoções e trocas de superior</p>
+          </div>
+        </div>
+        <div id="timeline-cargos">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando...</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/historico.js"></script>
+</body>
+</html>

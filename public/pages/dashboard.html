@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+</head>
+<body>
+  <header id="app-header" class="app-header"></header>
+
+  <main class="container pagina">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1>Olá, <span id="nome-usuario">colaborador</span></h1>
+        <p>Seu desempenho em <strong id="mes-referencia">—</strong>.</p>
+      </div>
+      <div class="cabecalho-pagina__acoes">
+        <div class="filtro-mes">
+          <label class="form-label" for="mes-dashboard">Mês</label>
+          <input class="form-input" type="month" id="mes-dashboard">
+        </div>
+        <a class="btn btn--primario btn--grande" id="acao-lancar" href="lancamento.html" hidden>
+          + Lançar evento
+        </a>
+      </div>
+    </div>
+
+    <div id="aviso-mes"></div>
+
+    <div class="grid grid--2-1">
+      <section class="card dashboard-pontos" aria-labelledby="titulo-pontos">
+        <div class="dashboard-pontos__topo">
+          <div>
+            <div class="pontuacao__rotulo" id="titulo-pontos">Sua pontuação no mês</div>
+            <div class="pontuacao__valor" id="pontos-valor">—</div>
+          </div>
+          <span class="badge badge--cinza" id="pontos-status">Carregando</span>
+        </div>
+
+        <progress class="barra-pontos" id="pontos-barra" max="130" value="0">0</progress>
+
+        <div class="pontuacao__detalhe">
+          <span>Descontos: <strong id="pontos-descontos">0</strong></span>
+          <span>Bônus: <strong id="pontos-bonus">0</strong></span>
+          <span>Faltas sem justificativa: <strong id="pontos-faltas">0</strong></span>
+        </div>
+
+        <div class="dashboard-posicoes">
+          <div class="dashboard-posicao">
+            <span class="dashboard-posicao__rotulo">Posição geral</span>
+            <strong class="dashboard-posicao__valor" id="posicao-geral">—</strong>
+          </div>
+          <div class="dashboard-posicao">
+            <span class="dashboard-posicao__rotulo">Posição no time</span>
+            <strong class="dashboard-posicao__valor" id="posicao-time">—</strong>
+          </div>
+          <div class="dashboard-posicao">
+            <span class="dashboard-posicao__rotulo">Prêmio</span>
+            <strong class="dashboard-posicao__valor dashboard-posicao__valor--premio" id="premio-usuario">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <aside class="card" aria-labelledby="titulo-podio">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo" id="titulo-podio">Pódio do mês</h2>
+            <p class="card__subtitulo">Top 3 da empresa</p>
+          </div>
+          <a class="btn btn--texto" href="ranking.html">Ver ranking</a>
+        </div>
+        <div id="podio-geral"></div>
+      </aside>
+    </div>
+
+    <div class="grid grid--2-1 mt-1">
+      <section class="card" aria-labelledby="titulo-extrato">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo" id="titulo-extrato">Meu extrato</h2>
+            <p class="card__subtitulo">O que somou e o que descontou neste mês</p>
+          </div>
+          <a class="btn btn--contorno btn--pequeno" href="historico.html">Histórico completo</a>
+        </div>
+        <div id="extrato-dashboard">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando extrato...</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="card-time" hidden aria-labelledby="titulo-time">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo" id="titulo-time">Pódio do meu time</h2>
+            <p class="card__subtitulo" id="lider-time"></p>
+          </div>
+        </div>
+        <div id="podio-time"></div>
+        <a class="btn btn--secundario btn--bloco mt-1" href="meu-time.html">Abrir meu time</a>
+      </section>
+    </div>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/dashboard.js"></script>
+</body>
+</html>

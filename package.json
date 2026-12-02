@@ -1,0 +1,23 @@
+{
+  "name": "sistema-avaliador-cooper",
+  "version": "1.0.0",
+  "description": "Sistema de Avaliação de Colaboradores da Coperaliança - versão teste local (SQLite)",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node src/db/migrate.js && node server.js",
+    "migrate": "node src/db/migrate.js",
+    "reset": "node src/db/reset.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18.18"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^12.2.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

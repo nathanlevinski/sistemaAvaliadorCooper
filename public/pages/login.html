@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/login.css">
+</head>
+<body class="pagina-login">
+  <main class="tela-login">
+    <section class="login-marca" aria-hidden="true">
+      <div class="login-marca__conteudo">
+        <span class="login-marca__logo">C</span>
+        <h1 class="login-marca__titulo">Coperaliança</h1>
+        <p class="login-marca__subtitulo">Avaliação de Colaboradores</p>
+        <p class="login-marca__descricao">
+          Pontuação mensal, ranking por time e premiação em um só lugar.
+        </p>
+      </div>
+    </section>
+
+    <section class="login-painel">
+      <div class="card login-card">
+        <h2 class="login-card__titulo">Entrar no sistema</h2>
+        <p class="login-card__texto">Use o CPF cadastrado e sua senha.</p>
+
+        <div id="login-aviso" class="aviso aviso--erro" role="alert" hidden></div>
+
+        <form id="form-login" novalidate>
+          <div class="form-grupo">
+            <label class="form-label" for="cpf">CPF <span class="form-obrigatorio">*</span></label>
+            <input
+              class="form-input"
+              id="cpf"
+              name="cpf"
+              type="text"
+              inputmode="numeric"
+              autocomplete="username"
+              placeholder="000.000.000-00"
+              maxlength="14"
+              required
+            >
+          </div>
+
+          <div class="form-grupo">
+            <label class="form-label" for="senha">Senha <span class="form-obrigatorio">*</span></label>
+            <input
+              class="form-input"
+              id="senha"
+              name="senha"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Sua senha"
+              required
+            >
+          </div>
+
+          <button class="btn btn--primario btn--bloco btn--grande" type="submit" id="botao-entrar">
+            Entrar
+          </button>
+        </form>
+
+        <p class="login-card__link">
+          Ainda não tem cadastro?
+          <a href="cadastro.html">Cadastre-se aqui</a>
+        </p>
+
+        <p class="login-card__ajuda">
+          Cadastros novos precisam de aprovação do RH antes do primeiro acesso.
+        </p>
+      </div>
+
+      <p class="login-rodape">Sistema interno · Coperaliança · Versão de teste</p>
+    </section>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/auth.js"></script>
+</body>
+</html>

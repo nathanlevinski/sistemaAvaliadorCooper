@@ -1,0 +1,22 @@
+# Dependências
+node_modules/
+
+# Ambiente
+.env
+.env.local
+
+# Banco SQLite local (dados de teste)
+database/*.db
+database/*.db-shm
+database/*.db-wal
+
+# Logs e temporários
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Cobertura / editores
+coverage/
+.vscode/
+.idea/

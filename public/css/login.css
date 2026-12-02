@@ -1,0 +1,152 @@
+/* =====================================================================
+   login.css - tela de login
+   ===================================================================== */
+
+.pagina-login {
+  background-color: var(--fundo);
+}
+
+.tela-login {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+/* ---------------------------------------------------------------------
+   Bloco de marca (topo no celular / lateral no desktop)
+   --------------------------------------------------------------------- */
+.login-marca {
+  background-color: var(--verde);
+  background-image:
+    radial-gradient(circle at 85% 15%, rgba(242, 140, 40, 0.25), transparent 45%),
+    radial-gradient(circle at 10% 90%, rgba(255, 255, 255, 0.08), transparent 50%);
+  color: var(--branco);
+  padding: 2rem 1.25rem;
+  display: flex;
+  align-items: center;
+}
+
+.login-marca__conteudo {
+  max-width: 440px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.login-marca__logo {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background-color: var(--laranja);
+  color: var(--verde);
+  font-size: 2rem;
+  font-weight: 800;
+  margin-bottom: 1rem;
+}
+
+.login-marca__titulo {
+  color: var(--branco);
+  font-size: 1.8rem;
+  margin: 0;
+}
+
+.login-marca__subtitulo {
+  color: var(--laranja);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.login-marca__descricao {
+  color: #d5e3da;
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------------
+   Painel do formulário
+   --------------------------------------------------------------------- */
+.login-painel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem 2rem;
+  gap: 1.25rem;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 1.5rem;
+}
+
+.login-card__titulo {
+  font-size: 1.35rem;
+  margin-bottom: 0.25rem;
+}
+
+.login-card__texto {
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+
+.login-card__link {
+  margin: 1rem 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.login-card__ajuda {
+  margin: 0.9rem 0 0;
+  font-size: 0.78rem;
+  color: var(--texto-suave);
+  text-align: center;
+  border-top: 1px solid var(--borda);
+  padding-top: 0.9rem;
+}
+
+.login-rodape {
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+  text-align: center;
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------------
+   Desktop: duas colunas
+   --------------------------------------------------------------------- */
+@media (min-width: 900px) {
+  .tela-login {
+    grid-template-columns: 1.05fr 1fr;
+  }
+
+  .login-marca {
+    padding: 3rem;
+  }
+
+  .login-marca__conteudo {
+    text-align: left;
+    max-width: 420px;
+  }
+
+  .login-marca__titulo {
+    font-size: 2.5rem;
+  }
+
+  .login-marca__descricao {
+    font-size: 1.05rem;
+  }
+
+  .login-painel {
+    padding: 2rem;
+  }
+
+  .login-card {
+    padding: 2rem;
+  }
+}

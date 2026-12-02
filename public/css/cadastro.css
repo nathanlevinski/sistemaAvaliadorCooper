@@ -1,0 +1,58 @@
+/* =====================================================================
+   cadastro.css - tela de cadastro
+   ===================================================================== */
+
+.pagina-cadastro {
+  background-color: var(--fundo);
+}
+
+.cadastro-topo {
+  background-color: var(--verde);
+  color: var(--branco);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  flex-wrap: wrap;
+}
+
+.cadastro-topo .btn--contorno {
+  border-color: rgba(255, 255, 255, 0.45);
+  color: var(--branco);
+}
+
+.cadastro-topo .btn--contorno:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+#cadastro-card {
+  max-width: 900px;
+}
+
+.acoes--cadastro {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.cadastro-sucesso {
+  max-width: 620px;
+  border-left: 6px solid var(--verde-sucesso);
+}
+
+.cadastro-sucesso h2 {
+  color: var(--verde-sucesso);
+}
+
+@media (min-width: 640px) {
+  .cadastro-topo {
+    padding: 0.75rem 1.5rem;
+  }
+
+  .acoes--cadastro {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}

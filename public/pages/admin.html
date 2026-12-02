@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel Admin | Avaliação Coperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+  <header id="app-header" class="app-header"></header>
+
+  <main class="container pagina">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1>Painel administrativo</h1>
+        <p>Cadastros, usuários, motivos, auditoria e relatórios.</p>
+      </div>
+      <div class="cabecalho-pagina__acoes">
+        <a class="btn btn--secundario" href="fechamento.html">Fechamento mensal</a>
+      </div>
+    </div>
+
+    <div id="aviso-admin"></div>
+
+    <div class="tabs" role="tablist" aria-label="Seções do painel">
+      <button class="tab ativo" type="button" role="tab" data-tab="visao">Visão geral</button>
+      <button class="tab" type="button" role="tab" data-tab="pendentes">
+        Pendentes <span class="tab-contador" id="contador-pendentes" hidden>0</span>
+      </button>
+      <button class="tab" type="button" role="tab" data-tab="usuarios">Usuários</button>
+      <button class="tab somente-master" type="button" role="tab" data-tab="motivos">Motivos</button>
+      <button class="tab" type="button" role="tab" data-tab="auditoria">Auditoria</button>
+      <button class="tab" type="button" role="tab" data-tab="relatorios">Relatórios</button>
+      <button class="tab" type="button" role="tab" data-tab="fechamento">Fechamento</button>
+    </div>
+
+    <!-- VISÃO GERAL -->
+    <section class="painel-tab" id="painel-visao" role="tabpanel">
+      <div class="grid grid--3">
+        <div class="kpi">
+          <div class="kpi__rotulo">Cadastros pendentes</div>
+          <div class="kpi__valor" id="kpi-pendentes">—</div>
+          <div class="kpi__nota">aguardando aprovação</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Usuários aprovados</div>
+          <div class="kpi__valor" id="kpi-aprovados">—</div>
+          <div class="kpi__nota">ativos no sistema</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Lançamentos no mês</div>
+          <div class="kpi__valor" id="kpi-lancamentos">—</div>
+          <div class="kpi__nota" id="kpi-mes-atual">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Motivos ativos</div>
+          <div class="kpi__valor" id="kpi-motivos">—</div>
+          <div class="kpi__nota">descontos e bônus</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Mês atual</div>
+          <div class="kpi__valor kpi__valor--texto" id="kpi-mes">—</div>
+          <div class="kpi__nota">situação do fechamento</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Último mês fechado</div>
+          <div class="kpi__valor kpi__valor--texto" id="kpi-ultimo-fechamento">—</div>
+          <div class="kpi__nota">histórico preservado</div>
+        </div>
+      </div>
+
+      <div class="card mt-1">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo">Atalhos</h2>
+            <p class="card__subtitulo">Ações mais usadas no dia a dia</p>
+          </div>
+        </div>
+        <div class="acoes">
+          <button class="btn btn--primario" type="button" data-ir-tab="pendentes">Aprovar cadastros</button>
+          <button class="btn btn--contorno" type="button" data-ir-tab="usuarios">Gerenciar usuários</button>
+          <a class="btn btn--contorno" href="fechamento.html">Fechar mês</a>
+          <button class="btn btn--contorno" type="button" data-ir-tab="relatorios">Baixar relatórios</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PENDENTES -->
+    <section class="painel-tab" id="painel-pendentes" role="tabpanel" hidden>
+      <div class="card">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo">Cadastros pendentes</h2>
+            <p class="card__subtitulo">Aprove ou reprove os cadastros enviados pelos colaboradores.</p>
+          </div>
+        </div>
+        <div id="lista-pendentes">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando pendentes...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- USUÁRIOS -->
+    <section class="painel-tab" id="painel-usuarios" role="tabpanel" hidden>
+      <div class="card">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo">Usuários</h2>
+            <p class="card__subtitulo">Edite, promova, rebaixe, desative ou redefina senhas.</p>
+          </div>
+          <button class="btn btn--primario btn--pequeno" type="button" id="botao-novo-usuario">+ Novo usuário</button>
+        </div>
+
+        <div class="filtros">
+          <input class="form-input" type="search" id="filtro-busca" placeholder="Buscar por nome ou CPF" aria-label="Buscar usuário">
+          <select class="form-select" id="filtro-status" aria-label="Filtrar por status">
+            <option value="">Todos os status</option>
+            <option value="PENDENTE">Pendente</option>
+            <option value="APROVADO">Aprovado</option>
+            <option value="REPROVADO">Reprovado</option>
+            <option value="INATIVO">Inativo</option>
+          </select>
+          <select class="form-select" id="filtro-tipo" aria-label="Filtrar por tipo">
+            <option value="">Todos os tipos</option>
+          </select>
+        </div>
+
+        <div id="tabela-usuarios" class="tabela-wrapper">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando usuários...</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="card mt-1" id="form-criar-wrap" hidden aria-labelledby="titulo-criar">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo" id="titulo-criar">Novo usuário</h2>
+            <p class="card__subtitulo">O usuário já é criado aprovado.</p>
+          </div>
+          <button class="btn btn--texto" type="button" id="fechar-criar">Fechar</button>
+        </div>
+
+        <form id="form-criar-usuario" novalidate>
+          <div class="form-linha form-linha--2">
+            <div class="form-grupo">
+              <label class="form-label" for="novo-nome">Nome completo <span class="form-obrigatorio">*</span></label>
+              <input class="form-input" id="novo-nome" type="text" required>
+            </div>
+            <div class="form-grupo">
+              <label class="form-label" for="novo-cpf">CPF <span class="form-obrigatorio">*</span></label>
+              <input class="form-input" id="novo-cpf" type="text" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" required>
+            </div>
+          </div>
+
+          <div class="form-linha form-linha--2">
+            <div class="form-grupo">
+              <label class="form-label" for="novo-telefone">Telefone</label>
+              <input class="form-input" id="novo-telefone" type="tel" maxlength="15">
+            </div>
+            <div class="form-grupo">
+              <label class="form-label" for="novo-setor">Setor</label>
+              <select class="form-select" id="novo-setor">
+                <option value="">Selecione...</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-linha form-linha--2">
+            <div class="form-grupo">
+              <label class="form-label" for="novo-cargo">Cargo</label>
+              <input class="form-input" id="novo-cargo" type="text">
+            </div>
+            <div class="form-grupo">
+              <label class="form-label" for="novo-tipo">Tipo de usuário <span class="form-obrigatorio">*</span></label>
+              <select class="form-select" id="novo-tipo" required></select>
+            </div>
+          </div>
+
+          <div class="form-linha form-linha--2">
+            <div class="form-grupo">
+              <label class="form-label" for="novo-superior">Superior imediato</label>
+              <select class="form-select" id="novo-superior"></select>
+            </div>
+            <div class="form-grupo">
+              <label class="form-label" for="novo-admissao">Data de admissão</label>
+              <input class="form-input" id="novo-admissao" type="date">
+            </div>
+          </div>
+
+          <div class="form-grupo">
+            <label class="form-label" for="novo-senha">Senha inicial <span class="form-obrigatorio">*</span></label>
+            <input class="form-input" id="novo-senha" type="password" minlength="6" required>
+            <span class="form-ajuda">Mínimo de 6 caracteres. Oriente o usuário a trocar depois.</span>
+          </div>
+
+          <button class="btn btn--primario" type="submit" id="botao-criar-usuario">Criar usuário</button>
+        </form>
+      </section>
+    </section>
+
+    <!-- MOTIVOS -->
+    <section class="painel-tab somente-master" id="painel-motivos" role="tabpanel" hidden>
+      <div class="card">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo">Motivos de pontos</h2>
+            <p class="card__subtitulo">Somente o Admin Master altera valores de pontos.</p>
+          </div>
+          <button class="btn btn--primario btn--pequeno" type="button" id="botao-novo-motivo">+ Novo motivo</button>
+        </div>
+        <div id="tabela-motivos" class="tabela-wrapper">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando motivos...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AUDITORIA -->
+    <section class="painel-tab" id="painel-auditoria" role="tabpanel" hidden>
+      <div class="card">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo">Auditoria</h2>
+            <p class="card__subtitulo">Registro permanente de ações do sistema.</p>
+          </div>
+          <a class="btn btn--contorno btn--pequeno" id="link-auditoria-csv" href="/api/admin/relatorios/auditoria.csv">Exportar CSV</a>
+        </div>
+
+        <div class="filtros">
+          <input class="form-input" type="search" id="busca-auditoria" placeholder="Buscar por ação, detalhe ou usuário" aria-label="Buscar auditoria">
+        </div>
+
+        <div id="tabela-auditoria" class="tabela-wrapper">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando auditoria...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RELATÓRIOS -->
+    <section class="painel-tab" id="painel-relatorios" role="tabpanel" hidden>
+      <div class="grid grid--2">
+        <section class="card">
+          <h2 class="card__titulo">Relatório mensal</h2>
+          <p class="card__subtitulo">Classificação, descontos, bônus e prêmios do mês.</p>
+          <div class="form-grupo mt-1">
+            <label class="form-label" for="rel-mensal-mes">Mês</label>
+            <input class="form-input" type="month" id="rel-mensal-mes">
+          </div>
+          <a class="btn btn--secundario" id="link-mensal" href="#">Baixar CSV do mês</a>
+        </section>
+
+        <section class="card">
+          <h2 class="card__titulo">Histórico por funcionário</h2>
+          <p class="card__subtitulo">Todos os meses fechados de uma pessoa.</p>
+          <div class="form-grupo mt-1">
+            <label class="form-label" for="rel-funcionario-select">Funcionário</label>
+            <select class="form-select" id="rel-funcionario-select"></select>
+          </div>
+          <a class="btn btn--secundario" id="link-funcionario" href="#">Baixar CSV do funcionário</a>
+        </section>
+
+        <section class="card">
+          <h2 class="card__titulo">Relatório por time</h2>
+          <p class="card__subtitulo">Classificação dentro do time de um avaliador.</p>
+          <div class="form-grupo">
+            <label class="form-label" for="rel-time-mes">Mês</label>
+            <input class="form-input" type="month" id="rel-time-mes">
+          </div>
+          <div class="form-grupo">
+            <label class="form-label" for="rel-lider-select">Líder / avaliador</label>
+            <select class="form-select" id="rel-lider-select"></select>
+          </div>
+          <a class="btn btn--secundario" id="link-time" href="#">Baixar CSV do time</a>
+        </section>
+
+        <section class="card">
+          <h2 class="card__titulo">Premiações</h2>
+          <p class="card__subtitulo">Todos os premiados (1º, 2º e 3º) por mês.</p>
+          <div class="acoes mt-1">
+            <a class="btn btn--secundario" id="link-premiacoes" href="/api/admin/relatorios/premiacoes.csv">Baixar CSV de premiações</a>
+          </div>
+          <h3 class="mt-2">Auditoria completa</h3>
+          <p class="card__subtitulo">Exporta os últimos 5.000 registros de auditoria.</p>
+          <a class="btn btn--contorno" href="/api/admin/relatorios/auditoria.csv">Baixar CSV de auditoria</a>
+        </section>
+      </div>
+    </section>
+
+    <!-- FECHAMENTO -->
+    <section class="painel-tab" id="painel-fechamento" role="tabpanel" hidden>
+      <div class="card">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo">Fechamento do mês</h2>
+            <p class="card__subtitulo">Trava lançamentos, calcula ranking e publica o pódio.</p>
+          </div>
+          <a class="btn btn--primario" href="fechamento.html">Abrir tela de fechamento</a>
+        </div>
+        <div id="fechamento-info">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Consultando situação...</span>
+          </div>
+        </div>
+        <div class="aviso aviso--alerta mt-1">
+          Reabertura de mês fechado é exclusiva do Admin Master e fica registrada na auditoria.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/admin.js"></script>
+</body>
+</html>
