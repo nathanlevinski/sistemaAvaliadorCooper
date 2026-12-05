@@ -6,12 +6,12 @@
 const banco = require('../config/database');
 const fechamentoModel = require('../models/fechamento.model');
 const usuarioModel = require('../models/usuario.model');
+const setorModel = require('../models/setor.model');
 const rankingController = require('./ranking.controller');
 const hierarquia = require('../utils/hierarquia');
 const auditoria = require('../utils/auditoria');
 const { ErroHttp } = require('../utils/http');
 const { mesAtual, mesValido, descreverMes } = require('../utils/datas');
-const { montarRanking } = require('../utils/calcularPontos');
 const { texto, inteiro, TIPOS_ADMIN } = require('../utils/validacao');
 
 function validarMes(mes) {
@@ -19,30 +19,16 @@ function validarMes(mes) {
 }
 
 async function prepararFechamento(mes) {
-  const { fechado, itens, ranking } = await rankingController.montarRankingDoMes(mes);
+  const { fechado, itens, ranking, setores } = await rankingController.montarRankingDoMes(mes);
   if (fechado) {
     throw new ErroHttp(409, `O mês ${descreverMes(mes)} já está fechado.`);
   }
 
-  const mapa = await hierarquia.carregarMapa();
-
-  // posicao_time: ranking dentro do time de cada superior imediato.
-  const gruposPorSuperior = new Map();
-  for (const item of itens) {
-    const usuario = mapa.get(Number(item.usuario_id));
-    const superiorId = usuario && usuario.superior_imediato_id
-      ? Number(usuario.superior_imediato_id)
-      : null;
-    if (!superiorId) continue;
-    if (!gruposPorSuperior.has(superiorId)) gruposPorSuperior.set(superiorId, []);
-    gruposPorSuperior.get(superiorId).push(item);
-  }
-
-  const posicoesTime = new Map();
-  for (const [, membros] of gruposPorSuperior) {
-    const resultadoTime = montarRanking(membros);
-    for (const item of resultadoTime.lista) {
-      posicoesTime.set(Number(item.usuario_id), item.posicao);
+  // Posição dentro de cada setor (Top 3 por setor).
+  const posicoesSetor = new Map();
+  for (const setor of setores) {
+    for (const item of setor.ranking.lista) {
+      posicoesSetor.set(Number(item.usuario_id), item.posicao);
     }
   }
 
@@ -50,25 +36,30 @@ async function prepararFechamento(mes) {
     ranking.lista.map((item) => [Number(item.usuario_id), item.posicao])
   );
 
-  const resultados = itens.map((item) => {
-    const usuario = mapa.get(Number(item.usuario_id));
-    return {
-      usuario_id: item.usuario_id,
-      total_descontos: item.total_descontos,
-      total_bonus: item.total_bonus,
-      pontuacao_final: item.pontuacao_final,
-      posicao_time: posicoesTime.get(Number(item.usuario_id)) || null,
-      posicao_geral: posicoesGerais.get(Number(item.usuario_id)) || null,
-      premio: null,
-      time_lider_id:
-        usuario && usuario.superior_imediato_id ? Number(usuario.superior_imediato_id) : null,
-      total_faltas: item.total_faltas,
-      advertido: item.advertido,
-      data_admissao: item.data_admissao
-    };
-  });
+  const lideresPorSetor = new Map();
+  for (const setor of setores) {
+    const lider = await setorModel.liderAtivo(setor.setor_id);
+    lideresPorSetor.set(Number(setor.setor_id), lider ? Number(lider.id) : null);
+  }
 
-  return { itens, ranking, resultados };
+  const resultados = itens.map((item) => ({
+    usuario_id: item.usuario_id,
+    setor_id: item.setor_id || null,
+    total_descontos: item.total_descontos,
+    total_bonus: item.total_bonus,
+    pontuacao_final: item.pontuacao_final,
+    posicao_setor: posicoesSetor.get(Number(item.usuario_id)) || null,
+    posicao_geral: posicoesGerais.get(Number(item.usuario_id)) || null,
+    premio: null,
+    setor_lider_id: item.setor_id
+      ? lideresPorSetor.get(Number(item.setor_id)) || null
+      : null,
+    total_faltas: item.total_faltas,
+    advertido: item.advertido,
+    data_admissao: item.data_admissao
+  }));
+
+  return { itens, ranking, setores, resultados };
 }
 
 // ---------------------------------------------------------------------
@@ -107,7 +98,7 @@ async function preview(req, res) {
   const mes = req.params.mes;
   validarMes(mes);
 
-  const { ranking, resultados } = await prepararFechamento(mes);
+  const { ranking, setores, resultados } = await prepararFechamento(mes);
   const semAdvertencia = resultados.filter((resultado) => !Number(resultado.advertido)).length;
 
   return res.json({
@@ -117,6 +108,12 @@ async function preview(req, res) {
     elegiveis_top3: semAdvertencia,
     podio: ranking.podio,
     ranking: ranking.lista,
+    setores: setores.map((setor) => ({
+      setor_id: setor.setor_id,
+      setor: setor.setor,
+      podio: setor.podio,
+      total: setor.total
+    })),
     resultados
   });
 }
@@ -209,13 +206,22 @@ async function resultados(req, res) {
     return res.json({ mes, fechado: true, resultados: lista });
   }
 
-  // Não-admin: pódio público + próprio resultado + cadeia (se superior).
+  // Não-admin: pódio geral + Top 3 do próprio setor + próprio resultado
+  // + setores que gerencia (GERENTE/LÍDER).
+  const vinculos = await hierarquia.membrosDoUsuario(req.usuario.id);
+  const meusSetores = new Set(vinculos.map((vinculo) => Number(vinculo.setor_id)));
+
   const visiveis = [];
   for (const resultado of lista) {
     const proprio = Number(resultado.usuario_id) === Number(req.usuario.id);
-    const podio = Number(resultado.posicao_geral) >= 1 && Number(resultado.posicao_geral) <= 3;
+    const podioGeral =
+      Number(resultado.posicao_geral) >= 1 && Number(resultado.posicao_geral) <= 3;
+    const podioDoMeuSetor =
+      meusSetores.has(Number(resultado.setor_id)) &&
+      Number(resultado.posicao_setor) >= 1 &&
+      Number(resultado.posicao_setor) <= 3;
     const naCadeia = await hierarquia.podeVisualizar(req.usuario, resultado.usuario_id);
-    if (proprio || podio || naCadeia) visiveis.push(resultado);
+    if (proprio || podioGeral || podioDoMeuSetor || naCadeia) visiveis.push(resultado);
   }
 
   return res.json({ mes, fechado: true, resultados: visiveis });

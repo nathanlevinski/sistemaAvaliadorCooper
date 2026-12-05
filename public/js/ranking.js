@@ -1,6 +1,6 @@
 // =====================================================================
 // public/js/ranking.js
-// Ranking mensal: pódio geral, pódio do time e (admin) todos os times.
+// Ranking mensal: pódio geral, pódio do meu setor e (admin) todos os setores.
 // =====================================================================
 
 (function () {
@@ -70,20 +70,30 @@
     return wrapper;
   }
 
-  function renderizarTimeDoCard(containerTimes, time) {
+  function renderizarSetorDoCard(containerSetores, setor) {
     const card = el('div', { classe: 'time-card' });
-    card.appendChild(el('div', { classe: 'time-card__lider', texto: time.lider.nome }));
+    card.appendChild(el('div', { classe: 'time-card__lider', texto: setor.setor }));
     card.appendChild(
       el('div', {
         classe: 'time-card__meta',
-        texto: `${rotuloTipo(time.lider.tipo_usuario)}${time.lider.setor ? ` · ${time.lider.setor}` : ''} · ${time.total} pessoa(s)`
+        texto: `${setor.total} pessoa(s) no setor`
       })
     );
 
     const podio = el('div');
-    renderizarPodio(podio, time.podio, { mensagemVazia: 'Sem resultados.' });
+    renderizarPodio(podio, setor.podio, { mensagemVazia: 'Sem resultados.' });
     card.appendChild(podio);
-    containerTimes.appendChild(card);
+
+    if (setor.lista && setor.lista.length > 0) {
+      card.appendChild(
+        criarTabelaRanking(setor.lista, {
+          mostrarPremio: false,
+          usuarioAtualId: Comum.usuario.id
+        })
+      );
+    }
+
+    containerSetores.appendChild(card);
   }
 
   function renderizar(dados) {
@@ -139,20 +149,22 @@
       cardTabelaGeral.hidden = true;
     }
 
-    // Meu time
+    // Meu setor
     const cardTime = document.getElementById('card-meu-time');
-    if (dados.meu_time) {
+    if (dados.meu_setor) {
       cardTime.hidden = false;
-      document.getElementById('subtitulo-podio-time').textContent = `Time de ${dados.meu_time.lider.nome}`;
-      renderizarPodio(document.getElementById('podio-ranking-time'), dados.meu_time.podio, {
-        mensagemVazia: 'Sem resultados no time.'
+      document.getElementById('subtitulo-podio-time').textContent = dados.meu_setor.lider
+        ? `Setor ${dados.meu_setor.setor} · Líder: ${dados.meu_setor.lider.nome}`
+        : `Setor ${dados.meu_setor.setor} · sem Líder ativo`;
+      renderizarPodio(document.getElementById('podio-ranking-time'), dados.meu_setor.podio, {
+        mensagemVazia: 'Sem resultados no setor.'
       });
 
       const tabelaTime = document.getElementById('tabela-ranking-time');
       limpar(tabelaTime);
-      if (dados.meu_time.lista && dados.meu_time.lista.length > 0) {
+      if (dados.meu_setor.lista && dados.meu_setor.lista.length > 0) {
         tabelaTime.appendChild(
-          criarTabelaRanking(dados.meu_time.lista, {
+          criarTabelaRanking(dados.meu_setor.lista, {
             mostrarPremio: false,
             usuarioAtualId: Comum.usuario.id
           })
@@ -161,7 +173,7 @@
         tabelaTime.appendChild(
           el('div', {
             classe: 'vazio',
-            texto: 'A lista detalhada do time é visível apenas para líderes e administradores.'
+            texto: 'A lista detalhada do setor é visível apenas para líderes, gerentes e administradores.'
           })
         );
       }
@@ -169,15 +181,15 @@
       cardTime.hidden = true;
     }
 
-    // Todos os times (somente admin)
+    // Pódios por setor (admin vê todos; gestor vê os seus)
     const cardTimes = document.getElementById('card-times');
     const listaTimes = document.getElementById('lista-times');
     limpar(listaTimes);
 
-    if (dados.times && dados.times.length > 0) {
+    if (dados.setores && dados.setores.length > 0) {
       cardTimes.hidden = false;
-      for (const time of dados.times) {
-        renderizarTimeDoCard(listaTimes, time);
+      for (const setor of dados.setores) {
+        renderizarSetorDoCard(listaTimes, setor);
       }
     } else {
       cardTimes.hidden = true;

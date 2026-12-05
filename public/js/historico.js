@@ -50,11 +50,25 @@
     if (Comum.resumo.eh_admin) {
       const dados = await API.get('/usuarios?status=APROVADO');
       usuariosDisponiveis = dados.usuarios;
-    } else if (Comum.resumo.possui_time) {
-      const dados = await API.get('/usuarios/meu-time');
+    } else if (Comum.resumo.possui_setor) {
+      const dados = await API.get('/usuarios/meu-setor');
+      const mapa = new Map();
+      for (const setor of dados.setores || []) {
+        for (const membro of setor.membros || []) {
+          if (!mapa.has(Number(membro.id))) {
+            mapa.set(Number(membro.id), {
+              id: membro.id,
+              nome: membro.nome,
+              tipo_usuario: membro.tipo_usuario,
+              setor: membro.setor,
+              cargo: membro.cargo
+            });
+          }
+        }
+      }
       usuariosDisponiveis = [
         { id: Comum.usuario.id, nome: Comum.usuario.nome, tipo_usuario: Comum.usuario.tipo_usuario },
-        ...dados.membros
+        ...[...mapa.values()].filter((usuario) => Number(usuario.id) !== Number(Comum.usuario.id))
       ];
     } else {
       usuariosDisponiveis = [
@@ -120,8 +134,8 @@
       if (dados.posicao.geral) {
         posicoes.appendChild(badge(`${dados.posicao.geral}º geral`, 'badge--laranja'));
       }
-      if (dados.posicao.time) {
-        posicoes.appendChild(badge(`${dados.posicao.time}º no time`, 'badge--azul'));
+      if (dados.posicao.setor) {
+        posicoes.appendChild(badge(`${dados.posicao.setor}º no setor`, 'badge--azul'));
       }
       if (dados.posicao.premio) {
         posicoes.appendChild(badge(`Prêmio: ${dados.posicao.premio}`, 'badge--verde'));
@@ -212,7 +226,7 @@
       conteudo.appendChild(
         el('span', {
           classe: 'timeline__meta',
-          texto: `Geral: ${resultado.posicao_geral || '—'}º · Time: ${resultado.posicao_time || '—'}º`
+          texto: `Geral: ${resultado.posicao_geral || '—'}º · Setor: ${resultado.posicao_setor || '—'}º`
         })
       );
       if (resultado.premio) {
@@ -246,7 +260,7 @@
 
     if (!eventos || eventos.length === 0) {
       timelineCargos.appendChild(
-        el('div', { classe: 'vazio', texto: 'Nenhuma promoção ou troca de superior registrada.' })
+        el('div', { classe: 'vazio', texto: 'Nenhuma promoção, troca de setor ou vínculo registrada.' })
       );
       return;
     }
@@ -260,14 +274,14 @@
       const conteudo = el('span', { classe: 'timeline__conteudo' });
 
       const mudouTipo = evento.tipo_antigo !== evento.tipo_novo;
-      conteudo.appendChild(
-        el('span', {
-          classe: 'timeline__titulo',
-          texto: mudouTipo
-            ? `${rotuloTipo(evento.tipo_antigo)} → ${rotuloTipo(evento.tipo_novo)}`
-            : 'Troca de superior imediato'
-        })
-      );
+      const mudouSetor =
+        Number(evento.setor_antigo_id || 0) !== Number(evento.setor_novo_id || 0);
+      const titulo = mudouTipo
+        ? `${rotuloTipo(evento.tipo_antigo)} → ${rotuloTipo(evento.tipo_novo)}`
+        : mudouSetor
+          ? 'Troca de setor'
+          : 'Atualização de vínculo';
+      conteudo.appendChild(el('span', { classe: 'timeline__titulo', texto: titulo }));
       conteudo.appendChild(
         el('span', {
           classe: 'timeline__meta',
@@ -277,11 +291,19 @@
       if (evento.motivo) {
         conteudo.appendChild(el('span', { classe: 'timeline__extra', texto: evento.motivo }));
       }
-      if (evento.superior_antigo_nome || evento.superior_novo_nome) {
+      if (evento.setor_antigo_nome || evento.setor_novo_nome) {
         conteudo.appendChild(
           el('span', {
             classe: 'timeline__extra',
-            texto: `Superior: ${evento.superior_antigo_nome || '—'} → ${evento.superior_novo_nome || '—'}`
+            texto: `Setor: ${evento.setor_antigo_nome || '—'} → ${evento.setor_novo_nome || '—'}`
+          })
+        );
+      }
+      if (evento.papel_antigo && evento.papel_antigo !== evento.papel_novo) {
+        conteudo.appendChild(
+          el('span', {
+            classe: 'timeline__extra',
+            texto: `Papel no setor: ${rotuloPapelSetor(evento.papel_antigo)} → ${rotuloPapelSetor(evento.papel_novo)}`
           })
         );
       }

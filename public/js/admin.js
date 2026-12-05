@@ -5,17 +5,18 @@
 // =====================================================================
 
 (function () {
-  const TIPOS_AVALIADOR = ['ENCARREGADO', 'LIDER', 'SUPERVISOR', 'GERENTE', 'DIRETOR'];
   const CLASSES_STATUS = {
     PENDENTE: 'badge--laranja',
     APROVADO: 'badge--verde',
     REPROVADO: 'badge--vermelho',
     INATIVO: 'badge--cinza'
   };
+  const PAPEIS_SETOR = ['GERENTE', 'LIDER', 'COLABORADOR'];
 
   let usuarios = [];
   let motivos = [];
   let usuariosVisiveis = [];
+  let setores = [];
   let opcoes = { setores: [], tipos_usuario: [], tipos_admin: [] };
   let ehMaster = false;
   let timerAuditoria = null;
@@ -71,18 +72,40 @@
     return opcoes.tipos_usuario;
   }
 
-  function opcoesSuperiores(excetoId) {
-    return usuarios
-      .filter(
-        (usuario) =>
-          usuario.status === 'APROVADO' &&
-          usuario.tipo_usuario !== 'COLABORADOR' &&
-          Number(usuario.id) !== Number(excetoId)
-      )
-      .map((usuario) => ({
-        valor: usuario.id,
-        texto: `${usuario.nome} — ${rotuloTipo(usuario.tipo_usuario)}`
-      }));
+  function papelDoTipo(tipo) {
+    if (tipo === 'GERENTE') return 'GERENTE';
+    if (tipo === 'LIDER') return 'LIDER';
+    return 'COLABORADOR';
+  }
+
+  function opcoesSetor({ incluirPausados = true, valorVazio = 'Selecione...' } = {}) {
+    const lista = setores.filter(
+      (setor) => incluirPausados || String(setor.status).toUpperCase() === 'ATIVO'
+    );
+    return [
+      { valor: '', texto: valorVazio },
+      ...lista.map((setor) => ({
+        valor: setor.id,
+        texto: `${setor.nome}${setor.status === 'PAUSADO' ? ' (pausado)' : ''}`
+      }))
+    ];
+  }
+
+  function opcoesSubstituto(excetoId) {
+    return [
+      { valor: '', texto: 'Sem substituto (encerrar vínculo)' },
+      ...usuarios
+        .filter(
+          (usuario) =>
+            usuario.status === 'APROVADO' &&
+            Number(usuario.id) !== Number(excetoId) &&
+            !['ADMIN_RH', 'ADMIN_MASTER'].includes(usuario.tipo_usuario)
+        )
+        .map((usuario) => ({
+          valor: usuario.id,
+          texto: `${usuario.nome} — ${usuario.setor || 'sem setor'}`
+        }))
+    ];
   }
 
   // -------------------------------------------------------------------
@@ -209,6 +232,12 @@
       document.getElementById('kpi-aprovados').textContent = dados.status_usuarios.APROVADO;
       document.getElementById('kpi-lancamentos').textContent = dados.total_lancamentos_mes;
       document.getElementById('kpi-motivos').textContent = dados.total_motivos_ativos;
+      const setoresAtivos = document.getElementById('kpi-setores-ativos');
+      if (setoresAtivos) {
+        setoresAtivos.textContent = dados.status_setores.ATIVO;
+        document.getElementById('kpi-setores-pausados').textContent =
+          `${dados.status_setores.PAUSADO} pausado(s)`;
+      }
       document.getElementById('kpi-mes-atual').textContent = nomeMes(dados.mes_atual);
       document.getElementById('kpi-mes').textContent = dados.mes_atual_fechado ? 'Fechado' : 'Aberto';
       document.getElementById('kpi-ultimo-fechamento').textContent = dados.ultimo_mes_fechado
@@ -273,7 +302,9 @@
       dados.appendChild(el('span', { texto: `Setor: ${usuario.setor || '—'}` }));
       dados.appendChild(el('span', { texto: `Cargo: ${usuario.cargo || '—'}` }));
       dados.appendChild(
-        el('span', { texto: `Superior: ${usuario.superior_nome || '—'}` })
+        el('span', {
+          texto: `Perfil: ${rotuloTipo(usuario.tipo_usuario)}`
+        })
       );
       item.appendChild(dados);
 
@@ -345,10 +376,12 @@
     const busca = document.getElementById('filtro-busca').value.trim().toLowerCase();
     const status = document.getElementById('filtro-status').value;
     const tipo = document.getElementById('filtro-tipo').value;
+    const setorId = document.getElementById('filtro-setor').value;
 
     return usuarios.filter((usuario) => {
       if (status && usuario.status !== status) return false;
       if (tipo && usuario.tipo_usuario !== tipo) return false;
+      if (setorId && Number(usuario.setor_id) !== Number(setorId)) return false;
       if (busca) {
         const cpfDigitos = String(usuario.cpf).replace(/\D/g, '');
         const termoDigitos = busca.replace(/\D/g, '');
@@ -374,7 +407,7 @@
 
     const thead = el('thead');
     const linhaCabecalho = el('tr');
-    for (const titulo of ['Nome / CPF', 'Tipo', 'Setor', 'Superior', 'Status', 'Ações']) {
+    for (const titulo of ['Nome / CPF', 'Tipo', 'Setor', 'Papel no setor', 'Status', 'Ações']) {
       linhaCabecalho.appendChild(el('th', { texto: titulo }));
     }
     thead.appendChild(linhaCabecalho);
@@ -397,7 +430,23 @@
       linha.appendChild(celulaTipo);
 
       linha.appendChild(celula(usuario.setor || '—'));
-      linha.appendChild(celula(usuario.superior_nome || '—'));
+
+      const celulaPapel = el('td');
+      if (usuario.papel_no_setor) {
+        celulaPapel.appendChild(
+          badge(
+            rotuloPapelSetor(usuario.papel_no_setor),
+            usuario.papel_no_setor === 'GERENTE'
+              ? 'badge--verde'
+              : usuario.papel_no_setor === 'LIDER'
+                ? 'badge--azul'
+                : 'badge--cinza'
+          )
+        );
+      } else {
+        celulaPapel.textContent = '—';
+      }
+      linha.appendChild(celulaPapel);
 
       const celulaStatus = el('td');
       celulaStatus.appendChild(badgeStatus(usuario.status));
@@ -439,6 +488,31 @@
     container.appendChild(tabela);
   }
 
+  async function pedirSubstituto(usuario, acao) {
+    const valores = await abrirModalFormulario(
+      `Substituto para ${usuario.nome}`,
+      [
+        {
+          nome: 'substituto_id',
+          rotulo: 'Quem assume os vínculos de Líder/Gerente?',
+          tipo: 'select',
+          opcoes: opcoesSubstituto(usuario.id),
+          valor: '',
+          ajuda:
+            'Se não houver substituto, o vínculo é encerrado e o setor fica sem Líder (lançamentos bloqueados).'
+        },
+        {
+          nome: 'motivo',
+          rotulo: `Motivo da ${acao}`,
+          valor: '',
+          ajuda: 'Registrado na auditoria e no histórico.'
+        }
+      ],
+      { textoBotao: 'Confirmar' }
+    );
+    return valores;
+  }
+
   async function alterarStatusUsuario(usuario, status) {
     const rotulo = status === 'INATIVO' ? 'desativar' : 'reativar';
     const confirmado = await confirmar(`Deseja ${rotulo} o usuário ${usuario.nome}?`, {
@@ -447,10 +521,22 @@
     });
     if (!confirmado) return;
 
+    let corpo = { status };
+    if (status === 'INATIVO' && ['LIDER', 'GERENTE'].includes(usuario.papel_no_setor)) {
+      const valores = await pedirSubstituto(usuario, 'desativação');
+      if (!valores) return;
+      corpo = {
+        status,
+        substituto_id: valores.substituto_id ? Number(valores.substituto_id) : null,
+        motivo: valores.motivo || null
+      };
+    }
+
     try {
-      await API.patch(`/usuarios/${usuario.id}/status`, { status });
+      await API.patch(`/usuarios/${usuario.id}/status`, corpo);
       toast('Status atualizado.', 'sucesso');
       await recarregarUsuarios();
+      await carregarSetores();
     } catch (erro) {
       toast(erro.message, 'erro');
       avisar(erro.message);
@@ -464,10 +550,21 @@
     );
     if (!confirmado) return;
 
+    let corpo = {};
+    if (['LIDER', 'GERENTE'].includes(usuario.papel_no_setor)) {
+      const valores = await pedirSubstituto(usuario, 'exclusão');
+      if (!valores) return;
+      corpo = {
+        substituto_id: valores.substituto_id ? Number(valores.substituto_id) : null,
+        motivo: valores.motivo || 'Exclusão lógica'
+      };
+    }
+
     try {
-      await API.del(`/usuarios/${usuario.id}`);
+      await API.del(`/usuarios/${usuario.id}`, corpo);
       toast('Usuário excluído (histórico preservado).', 'sucesso');
       await recarregarUsuarios();
+      await carregarSetores();
     } catch (erro) {
       toast(erro.message, 'erro');
       avisar(erro.message);
@@ -475,42 +572,50 @@
   }
 
   async function abrirEdicaoUsuario(usuario) {
-    const valores = await abrirModalFormulario(
-      `Editar ${usuario.nome}`,
-      [
-        { nome: 'nome', rotulo: 'Nome completo', valor: usuario.nome, obrigatorio: true },
-        { nome: 'telefone', rotulo: 'Telefone', valor: usuario.telefone || '' },
-        { nome: 'setor', rotulo: 'Setor', tipo: 'select', opcoes: ['', ...opcoes.setores], valor: usuario.setor || '' },
-        { nome: 'cargo', rotulo: 'Cargo', valor: usuario.cargo || '' },
-        {
-          nome: 'tipo_usuario',
-          rotulo: 'Tipo de usuário',
-          tipo: 'select',
-          opcoes: tiposPermitidos(),
-          valor: usuario.tipo_usuario
-        },
-        {
-          nome: 'superior_imediato_id',
-          rotulo: 'Superior imediato',
-          tipo: 'select',
-          opcoes: [{ valor: '', texto: 'Sem superior' }, ...opcoesSuperiores(usuario.id)],
-          valor: usuario.superior_imediato_id || ''
-        },
-        { nome: 'data_admissao', rotulo: 'Data de admissão', tipo: 'date', valor: usuario.data_admissao || '' },
-        {
-          nome: 'motivo',
-          rotulo: 'Motivo da alteração',
-          ajuda: 'Registrado no histórico de carreira quando houver mudança de tipo ou superior.'
-        },
-        {
-          nome: 'nova_senha',
-          rotulo: 'Nova senha (opcional)',
-          tipo: 'password',
-          ajuda: 'Deixe em branco para manter a senha atual.'
-        }
-      ],
-      { textoBotao: 'Salvar alterações' }
+    const ehAdminAlvo = ['ADMIN_RH', 'ADMIN_MASTER'].includes(usuario.tipo_usuario);
+    const campos = [
+      { nome: 'nome', rotulo: 'Nome completo', valor: usuario.nome, obrigatorio: true },
+      { nome: 'telefone', rotulo: 'Telefone', valor: usuario.telefone || '' }
+    ];
+
+    if (!ehAdminAlvo) {
+      campos.push({
+        nome: 'setor_id',
+        rotulo: 'Setor',
+        tipo: 'select',
+        opcoes: opcoesSetor({ valorVazio: 'Selecione...' }),
+        valor: usuario.setor_id || '',
+        obrigatorio: true,
+        ajuda: 'Mover de setor encerra o vínculo anterior e registra histórico.'
+      });
+    }
+
+    campos.push(
+      { nome: 'cargo', rotulo: 'Cargo', valor: usuario.cargo || '' },
+      {
+        nome: 'tipo_usuario',
+        rotulo: 'Tipo de usuário',
+        tipo: 'select',
+        opcoes: tiposPermitidos(),
+        valor: usuario.tipo_usuario
+      },
+      { nome: 'data_admissao', rotulo: 'Data de admissão', tipo: 'date', valor: usuario.data_admissao || '' },
+      {
+        nome: 'motivo',
+        rotulo: 'Motivo da alteração',
+        ajuda: 'Registrado no histórico de carreira quando houver mudança de tipo ou setor.'
+      },
+      {
+        nome: 'nova_senha',
+        rotulo: 'Nova senha (opcional)',
+        tipo: 'password',
+        ajuda: 'Deixe em branco para manter a senha atual.'
+      }
     );
+
+    const valores = await abrirModalFormulario(`Editar ${usuario.nome}`, campos, {
+      textoBotao: 'Salvar alterações'
+    });
 
     if (!valores) return;
 
@@ -521,17 +626,18 @@
 
     limparAviso();
     try {
-      await API.put(`/usuarios/${usuario.id}`, {
+      const corpo = {
         nome: valores.nome,
         telefone: valores.telefone,
-        setor: valores.setor || null,
         cargo: valores.cargo,
-        superior_imediato_id: valores.superior_imediato_id
-          ? Number(valores.superior_imediato_id)
-          : null,
         data_admissao: valores.data_admissao || null,
         motivo: valores.motivo || undefined
-      });
+      };
+      if (!ehAdminAlvo && valores.setor_id) {
+        corpo.setor_id = Number(valores.setor_id);
+      }
+
+      await API.put(`/usuarios/${usuario.id}`, corpo);
 
       if (valores.tipo_usuario !== usuario.tipo_usuario) {
         await API.patch(`/usuarios/${usuario.id}/tipo`, {
@@ -546,6 +652,7 @@
 
       toast('Usuário atualizado com sucesso.', 'sucesso');
       await recarregarUsuarios();
+      await carregarSetores();
     } catch (erro) {
       toast(erro.message, 'erro');
       avisar(erro.message);
@@ -558,27 +665,17 @@
   function preencherSelectsCriacao() {
     const selectSetor = document.getElementById('novo-setor');
     const selectTipo = document.getElementById('novo-tipo');
-    const selectSuperior = document.getElementById('novo-superior');
-    if (!selectSetor || !selectTipo || !selectSuperior) return;
+    if (!selectSetor || !selectTipo) return;
 
     limpar(selectSetor);
-    selectSetor.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
-    for (const setor of opcoes.setores) {
-      selectSetor.appendChild(el('option', { texto: setor, attrs: { value: setor } }));
+    for (const opcao of opcoesSetor({ incluirPausados: false })) {
+      selectSetor.appendChild(el('option', { texto: opcao.texto, attrs: { value: opcao.valor } }));
     }
 
     limpar(selectTipo);
     selectTipo.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
     for (const tipo of tiposPermitidos()) {
       selectTipo.appendChild(el('option', { texto: rotuloTipo(tipo), attrs: { value: tipo } }));
-    }
-
-    limpar(selectSuperior);
-    selectSuperior.appendChild(el('option', { texto: 'Sem superior', attrs: { value: '' } }));
-    for (const opcao of opcoesSuperiores(null)) {
-      selectSuperior.appendChild(
-        el('option', { texto: opcao.texto, attrs: { value: opcao.valor } })
-      );
     }
   }
 
@@ -602,16 +699,18 @@
       const nome = document.getElementById('novo-nome').value.trim();
       const cpf = campoCpf.value.replace(/\D/g, '');
       const telefone = campoTelefone.value.trim();
-      const setor = document.getElementById('novo-setor').value;
+      const setorId = document.getElementById('novo-setor').value;
       const cargo = document.getElementById('novo-cargo').value.trim();
       const tipo = document.getElementById('novo-tipo').value;
-      const superiorId = document.getElementById('novo-superior').value;
       const admissao = document.getElementById('novo-admissao').value;
       const senha = document.getElementById('novo-senha').value;
 
       if (!nome) return avisar('Informe o nome completo.');
       if (cpf.length !== 11) return avisar('Informe um CPF válido com 11 dígitos.');
       if (!tipo) return avisar('Selecione o tipo de usuário.');
+      if (!['ADMIN_RH', 'ADMIN_MASTER'].includes(tipo) && !setorId) {
+        return avisar('Selecione o setor para perfis não administrativos.');
+      }
       if (senha.length < 6) return avisar('A senha deve ter no mínimo 6 caracteres.');
 
       Comum.definirCarregandoBotao(botao, true);
@@ -620,10 +719,9 @@
           nome_completo: nome,
           cpf,
           telefone,
-          setor: setor || null,
+          setor_id: setorId ? Number(setorId) : null,
           cargo: cargo || null,
           tipo_usuario: tipo,
-          superior_imediato_id: superiorId ? Number(superiorId) : null,
           data_admissao: admissao || null,
           senha
         });
@@ -632,6 +730,7 @@
         form.reset();
         document.getElementById('form-criar-wrap').hidden = true;
         await recarregarUsuarios();
+        await carregarSetores();
       } catch (erro) {
         toast(erro.message, 'erro');
         avisar(erro.message);
@@ -905,8 +1004,8 @@
   // -------------------------------------------------------------------
   async function carregarRelatorios() {
     document.getElementById('rel-mensal-mes').value = mesAtual();
-    document.getElementById('rel-time-mes').value = mesAtual();
-    document.getElementById('rel-time-mes').max = mesAtual();
+    document.getElementById('rel-setor-mes').value = mesAtual();
+    document.getElementById('rel-setor-mes').max = mesAtual();
     document.getElementById('rel-mensal-mes').max = mesAtual();
 
     try {
@@ -924,16 +1023,12 @@
         );
       }
 
-      const selectLider = document.getElementById('rel-lider-select');
-      limpar(selectLider);
-      selectLider.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
-      for (const usuario of usuariosVisiveis) {
-        if (!TIPOS_AVALIADOR.includes(usuario.tipo_usuario)) continue;
-        selectLider.appendChild(
-          el('option', {
-            texto: `${usuario.nome} — ${rotuloTipo(usuario.tipo_usuario)}`,
-            attrs: { value: usuario.id }
-          })
+      const selectSetor = document.getElementById('rel-setor-select');
+      limpar(selectSetor);
+      selectSetor.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
+      for (const setor of setores) {
+        selectSetor.appendChild(
+          el('option', { texto: setor.nome, attrs: { value: setor.id } })
         );
       }
 
@@ -945,9 +1040,9 @@
 
   function atualizarLinksRelatorios() {
     const mesMensal = document.getElementById('rel-mensal-mes').value || mesAtual();
-    const mesTime = document.getElementById('rel-time-mes').value || mesAtual();
+    const mesSetor = document.getElementById('rel-setor-mes').value || mesAtual();
     const funcionarioId = document.getElementById('rel-funcionario-select').value;
-    const liderId = document.getElementById('rel-lider-select').value;
+    const setorId = document.getElementById('rel-setor-select').value;
 
     document.getElementById('link-mensal').href =
       `/api/admin/relatorios/mensal.csv?mes=${encodeURIComponent(mesMensal)}`;
@@ -956,8 +1051,8 @@
       ? `/api/admin/relatorios/funcionario.csv?usuario_id=${encodeURIComponent(funcionarioId)}`
       : '#';
 
-    document.getElementById('link-time').href = liderId
-      ? `/api/admin/relatorios/time.csv?mes=${encodeURIComponent(mesTime)}&lider_id=${encodeURIComponent(liderId)}`
+    document.getElementById('link-setor').href = setorId
+      ? `/api/admin/relatorios/setor.csv?mes=${encodeURIComponent(mesSetor)}&setor_id=${encodeURIComponent(setorId)}`
       : '#';
   }
 
@@ -1023,8 +1118,427 @@
   }
 
   // -------------------------------------------------------------------
-  // Recarregar dados dependentes
+  // Setores
   // -------------------------------------------------------------------
+  async function carregarSetores() {
+    const container = document.getElementById('tabela-setores');
+    if (!container) return;
+    mostrarCarregando(container, 'Carregando setores...');
+
+    try {
+      const dados = await API.get('/usuarios/meu-setor');
+      setores = dados.setores || [];
+      renderizarSetores();
+      preencherFiltroSetor();
+      preencherSelectsCriacao();
+      if (document.getElementById('rel-setor-select')) {
+        preencherSelectSetoresRelatorio();
+        atualizarLinksRelatorios();
+      }
+    } catch (erro) {
+      container.textContent = erro.message;
+      toast(erro.message, 'erro');
+    }
+  }
+
+  function preencherFiltroSetor() {
+    const select = document.getElementById('filtro-setor');
+    if (!select) return;
+    const atual = select.value;
+    limpar(select);
+    select.appendChild(el('option', { texto: 'Todos os setores', attrs: { value: '' } }));
+    for (const setor of setores) {
+      select.appendChild(el('option', { texto: setor.nome, attrs: { value: setor.id } }));
+    }
+    select.value = atual;
+  }
+
+  function preencherSelectSetoresRelatorio() {
+    const select = document.getElementById('rel-setor-select');
+    if (!select) return;
+    const atual = select.value;
+    limpar(select);
+    select.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
+    for (const setor of setores) {
+      select.appendChild(el('option', { texto: setor.nome, attrs: { value: setor.id } }));
+    }
+    select.value = atual;
+  }
+
+  function renderizarSetores() {
+    const container = document.getElementById('tabela-setores');
+    limpar(container);
+
+    if (setores.length === 0) {
+      container.appendChild(el('div', { classe: 'vazio', texto: 'Nenhum setor cadastrado.' }));
+      return;
+    }
+
+    const tabela = el('table', { classe: 'tabela' });
+    const thead = el('thead');
+    const linhaCabecalho = el('tr');
+    for (const titulo of ['Setor', 'Status', 'Gerente', 'Líder', 'Pessoas', 'Ações']) {
+      linhaCabecalho.appendChild(el('th', { texto: titulo }));
+    }
+    thead.appendChild(linhaCabecalho);
+    tabela.appendChild(thead);
+
+    const tbody = el('tbody');
+    for (const setor of setores) {
+      const linha = el('tr');
+
+      const celulaNome = el('td');
+      celulaNome.appendChild(el('div', { classe: 'destaque', texto: setor.nome }));
+      if (setor.descricao) {
+        celulaNome.appendChild(
+          el('div', { classe: 'texto-pequeno texto-suave', texto: setor.descricao })
+        );
+      }
+      linha.appendChild(celulaNome);
+
+      const celulaStatus = el('td');
+      const status = String(setor.status).toUpperCase();
+      celulaStatus.appendChild(
+        badge(status === 'ATIVO' ? 'Ativo' : 'Pausado', classeStatusSetor(status))
+      );
+      linha.appendChild(celulaStatus);
+
+      linha.appendChild(celula(setor.gerente ? setor.gerente.nome : '—', setor.gerente ? '' : 'texto-suave'));
+
+      const celulaLider = el('td');
+      if (setor.lider) {
+        celulaLider.appendChild(el('span', { texto: setor.lider.nome }));
+      } else {
+        celulaLider.appendChild(badge('Sem Líder ativo', 'badge--vermelho'));
+      }
+      linha.appendChild(celulaLider);
+
+      linha.appendChild(celula(`${setor.membros ? setor.membros.length : 0}`));
+
+      const celulaAcoes = el('td');
+      const acoes = el('div', { classe: 'acoes-tabela' });
+      acoes.appendChild(botaoAcao('Membros', 'btn--secundario', () => abrirGestaoMembros(setor)));
+      acoes.appendChild(botaoAcao('Editar', 'btn--contorno', () => abrirFormularioSetor(setor)));
+      acoes.appendChild(
+        botaoAcao(
+          status === 'ATIVO' ? 'Pausar' : 'Reativar',
+          status === 'ATIVO' ? 'btn--perigo' : 'btn--secundario',
+          () => alterarStatusSetor(setor, status === 'ATIVO' ? 'PAUSADO' : 'ATIVO')
+        )
+      );
+      celulaAcoes.appendChild(acoes);
+      linha.appendChild(celulaAcoes);
+
+      tbody.appendChild(linha);
+    }
+
+    tabela.appendChild(tbody);
+    container.appendChild(tabela);
+  }
+
+  async function abrirFormularioSetor(setor) {
+    const editando = Boolean(setor);
+    const campos = [
+      {
+        nome: 'nome',
+        rotulo: 'Nome do setor',
+        valor: editando ? setor.nome : '',
+        obrigatorio: true
+      },
+      {
+        nome: 'descricao',
+        rotulo: 'Descrição',
+        tipo: 'textarea',
+        valor: editando ? setor.descricao || '' : ''
+      }
+    ];
+    if (editando) {
+      campos.push({
+        nome: 'status',
+        rotulo: 'Status',
+        tipo: 'select',
+        opcoes: [
+          { valor: 'ATIVO', texto: 'Ativo' },
+          { valor: 'PAUSADO', texto: 'Pausado (bloqueia lançamentos)' }
+        ],
+        valor: editando && setor.status ? setor.status : 'ATIVO'
+      });
+    }
+
+    const valores = await abrirModalFormulario(
+      editando ? `Editar setor ${setor.nome}` : 'Novo setor',
+      campos,
+      { textoBotao: editando ? 'Salvar setor' : 'Criar setor' }
+    );
+    if (!valores) return;
+
+    try {
+      if (editando) {
+        await API.put(`/setores/${setor.id}`, {
+          nome: valores.nome,
+          descricao: valores.descricao,
+          status: valores.status
+        });
+        toast('Setor atualizado.', 'sucesso');
+      } else {
+        await API.post('/setores', {
+          nome: valores.nome,
+          descricao: valores.descricao
+        });
+        toast('Setor criado.', 'sucesso');
+      }
+      await carregarSetores();
+      await carregarEstatisticas();
+    } catch (erro) {
+      toast(erro.message, 'erro');
+      avisar(erro.message);
+    }
+  }
+
+  async function alterarStatusSetor(setor, status) {
+    const pausando = status === 'PAUSADO';
+    const confirmado = await confirmar(
+      pausando
+        ? `Pausar o setor ${setor.nome}? Todos os lançamentos do setor serão bloqueados.`
+        : `Reativar o setor ${setor.nome}?`,
+      { titulo: pausando ? 'Pausar setor' : 'Reativar setor', textoBotao: 'Confirmar' }
+    );
+    if (!confirmado) return;
+
+    try {
+      const resposta = await API.patch(`/setores/${setor.id}/status`, { status });
+      toast(resposta.mensagem, 'sucesso');
+      await carregarSetores();
+      await carregarEstatisticas();
+    } catch (erro) {
+      toast(erro.message, 'erro');
+      avisar(erro.message);
+    }
+  }
+
+  function abrirGestaoMembros(setor) {
+    return new Promise((resolver) => {
+      const fundo = el('div', {
+        classe: 'modal-fundo',
+        attrs: { role: 'dialog', 'aria-modal': 'true' }
+      });
+      const caixa = el('div', { classe: 'modal modal--largo' });
+      caixa.appendChild(el('h3', { texto: `Membros de ${setor.nome}` }));
+
+      const resumo = el('p', { classe: 'card__subtitulo' });
+      resumo.textContent = [
+        setor.gerente ? `Gerente: ${setor.gerente.nome}` : 'Sem Gerente ativo',
+        setor.lider ? `Líder: ${setor.lider.nome}` : 'Sem Líder ativo'
+      ].join(' · ');
+      caixa.appendChild(resumo);
+
+      const lista = el('div', { classe: 'lista-time mt-1' });
+      const membros = setor.membros || [];
+
+      if (membros.length === 0) {
+        lista.appendChild(el('div', { classe: 'vazio', texto: 'Nenhum membro ativo.' }));
+      }
+
+      for (const membro of membros) {
+        const item = el('div', { classe: 'membro' });
+        item.appendChild(el('span', { classe: 'membro__avatar', texto: iniciais(membro.nome) }));
+
+        const info = el('div', { classe: 'membro__info' });
+        info.appendChild(el('div', { classe: 'membro__nome', texto: membro.nome }));
+        info.appendChild(
+          el('div', {
+            classe: 'membro__cargo',
+            texto: [membro.cargo, rotuloTipo(membro.tipo_usuario)].filter(Boolean).join(' · ')
+          })
+        );
+        const tags = el('div', { classe: 'membro__tags' });
+        tags.appendChild(
+          badge(
+            rotuloPapelSetor(membro.papel_no_setor),
+            membro.papel_no_setor === 'GERENTE'
+              ? 'badge--verde'
+              : membro.papel_no_setor === 'LIDER'
+                ? 'badge--azul'
+                : 'badge--cinza'
+          )
+        );
+        info.appendChild(tags);
+        item.appendChild(info);
+
+        item.appendChild(
+          botaoAcao('Remover', 'btn--perigo', () =>
+            removerMembro(setor, membro, fechar)
+          )
+        );
+        lista.appendChild(item);
+      }
+
+      caixa.appendChild(lista);
+
+      const formAdd = el('form', { classe: 'modal__formulario' });
+      formAdd.appendChild(el('h4', { texto: 'Adicionar membro' }));
+
+      const grupoUsuario = el('div', { classe: 'campo-modal' });
+      grupoUsuario.appendChild(el('label', { texto: 'Usuário aprovado', attrs: { for: 'membro-usuario' } }));
+      const selectUsuario = el('select', { attrs: { id: 'membro-usuario' } });
+      selectUsuario.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
+      const idsNoSetor = new Set(membros.map((membro) => Number(membro.id)));
+      for (const usuario of usuarios) {
+        if (usuario.status !== 'APROVADO') continue;
+        if (['ADMIN_RH', 'ADMIN_MASTER'].includes(usuario.tipo_usuario)) continue;
+        if (idsNoSetor.has(Number(usuario.id))) continue;
+        selectUsuario.appendChild(
+          el('option', {
+            texto: `${usuario.nome} — ${usuario.setor || 'sem setor'}`,
+            attrs: { value: usuario.id }
+          })
+        );
+      }
+      grupoUsuario.appendChild(selectUsuario);
+      formAdd.appendChild(grupoUsuario);
+
+      const grupoPapel = el('div', { classe: 'campo-modal' });
+      grupoPapel.appendChild(el('label', { texto: 'Papel no setor', attrs: { for: 'membro-papel' } }));
+      const selectPapel = el('select', { attrs: { id: 'membro-papel' } });
+      for (const papel of PAPEIS_SETOR) {
+        selectPapel.appendChild(
+          el('option', { texto: rotuloPapelSetor(papel), attrs: { value: papel } })
+        );
+      }
+      grupoPapel.appendChild(selectPapel);
+      grupoPapel.appendChild(
+        el('span', {
+          classe: 'form-ajuda',
+          texto: 'Só pode existir um Líder ativo por setor. O tipo do usuário é ajustado ao papel.'
+        })
+      );
+      formAdd.appendChild(grupoPapel);
+
+      const acoesAdd = el('div', { classe: 'acoes' });
+      const botaoAdicionar = el('button', {
+        classe: 'btn btn--secundario',
+        texto: 'Adicionar ao setor',
+        attrs: { type: 'submit' }
+      });
+      acoesAdd.appendChild(botaoAdicionar);
+      formAdd.appendChild(acoesAdd);
+
+      formAdd.addEventListener('submit', async (evento) => {
+        evento.preventDefault();
+        const usuarioId = selectUsuario.value;
+        const papel = selectPapel.value;
+        if (!usuarioId) {
+          toast('Selecione o usuário.', 'erro');
+          return;
+        }
+
+        Comum.definirCarregandoBotao(botaoAdicionar, true, 'Adicionar ao setor');
+        try {
+          await API.post(`/setores/${setor.id}/membros`, {
+            usuario_id: Number(usuarioId),
+            papel_no_setor: papel
+          });
+          toast('Membro vinculado ao setor.', 'sucesso');
+          await recarregarSetorDepoisDeMembros(setor.id, fechar);
+        } catch (erro) {
+          toast(erro.message, 'erro');
+          Comum.definirCarregandoBotao(botaoAdicionar, false, 'Adicionar ao setor');
+        }
+      });
+
+      caixa.appendChild(formAdd);
+
+      const acoes = el('div', { classe: 'modal__acoes' });
+      const fecharBtn = el('button', {
+        classe: 'btn btn--contorno',
+        texto: 'Fechar',
+        attrs: { type: 'button' }
+      });
+      acoes.appendChild(fecharBtn);
+      caixa.appendChild(acoes);
+
+      function fechar() {
+        fundo.remove();
+        document.removeEventListener('keydown', aoTeclar);
+        resolver();
+      }
+
+      function aoTeclar(evento) {
+        if (evento.key === 'Escape') fechar();
+      }
+
+      fecharBtn.addEventListener('click', fechar);
+      fundo.addEventListener('click', (evento) => {
+        if (evento.target === fundo) fechar();
+      });
+      document.addEventListener('keydown', aoTeclar);
+
+      fundo.appendChild(caixa);
+      document.body.appendChild(fundo);
+    });
+  }
+
+  async function recarregarSetorDepoisDeMembros(setorId, fecharModal) {
+    fecharModal();
+    await carregarSetores();
+    await recarregarUsuarios();
+    const atualizado = setores.find((setor) => Number(setor.id) === Number(setorId));
+    if (atualizado) abrirGestaoMembros(atualizado);
+  }
+
+  async function removerMembro(setor, membro, fecharModal) {
+    const ehGestao = ['LIDER', 'GERENTE'].includes(membro.papel_no_setor);
+
+    if (ehGestao) {
+      const valores = await abrirModalFormulario(
+        `Remover ${membro.nome} de ${setor.nome}`,
+        [
+          {
+            nome: 'substituto_id',
+            rotulo: 'Quem assume este vínculo?',
+            tipo: 'select',
+            opcoes: opcoesSubstituto(membro.id),
+            valor: '',
+            ajuda:
+              membroPapelAjuda(membro.papel_no_setor)
+          }
+        ],
+        { textoBotao: 'Remover e transferir' }
+      );
+      if (!valores) return;
+
+      try {
+        await API.del(`/setores/${setor.id}/membros/${membro.id}`, {
+          substituto_id: valores.substituto_id ? Number(valores.substituto_id) : null
+        });
+        toast('Vínculo encerrado.', 'sucesso');
+        await recarregarSetorDepoisDeMembros(setor.id, fecharModal);
+      } catch (erro) {
+        toast(erro.message, 'erro');
+      }
+      return;
+    }
+
+    const confirmado = await confirmar(
+      `Remover ${membro.nome} do setor ${setor.nome}? O histórico é preservado.`,
+      { titulo: 'Remover membro', textoBotao: 'Remover', perigo: true }
+    );
+    if (!confirmado) return;
+
+    try {
+      await API.del(`/setores/${setor.id}/membros/${membro.id}`);
+      toast('Vínculo encerrado.', 'sucesso');
+      await recarregarSetorDepoisDeMembros(setor.id, fecharModal);
+    } catch (erro) {
+      toast(erro.message, 'erro');
+    }
+  }
+
+  function membroPapelAjuda(papel) {
+    return papel === 'LIDER'
+      ? 'Sem substituto, o setor fica sem Líder ativo e os lançamentos são bloqueados.'
+      : 'Sem substituto, o setor fica sem Gerente ativo (apenas lançamentos de Gerente são bloqueados).';
+  }
   async function recarregarUsuarios() {
     await Promise.all([carregarUsuarios(), carregarPendentes(), carregarEstatisticas()]);
   }
@@ -1060,6 +1574,13 @@
     document.getElementById('filtro-busca').addEventListener('input', renderizarUsuarios);
     document.getElementById('filtro-status').addEventListener('change', renderizarUsuarios);
     document.getElementById('filtro-tipo').addEventListener('change', renderizarUsuarios);
+    document.getElementById('filtro-setor').addEventListener('change', renderizarUsuarios);
+
+    // Setores
+    const botaoNovoSetor = document.getElementById('botao-novo-setor');
+    if (botaoNovoSetor) {
+      botaoNovoSetor.addEventListener('click', () => abrirFormularioSetor(null));
+    }
 
     // Criar usuário
     document.getElementById('botao-novo-usuario').addEventListener('click', () => {
@@ -1085,7 +1606,7 @@
     });
 
     // Relatórios
-    for (const id of ['rel-mensal-mes', 'rel-time-mes', 'rel-funcionario-select', 'rel-lider-select']) {
+    for (const id of ['rel-mensal-mes', 'rel-setor-mes', 'rel-funcionario-select', 'rel-setor-select']) {
       document.getElementById(id).addEventListener('change', atualizarLinksRelatorios);
     }
 
@@ -1099,6 +1620,7 @@
         );
       }
 
+      await carregarSetores();
       prepararFormularioCriacao();
       await carregarUsuarios();
       await Promise.all([

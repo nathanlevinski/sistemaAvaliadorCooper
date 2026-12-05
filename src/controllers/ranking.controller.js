@@ -1,11 +1,12 @@
 // =====================================================================
 // src/controllers/ranking.controller.js
-// Ranking mensal, pódios por time e pódio geral.
+// Ranking mensal, pódios por setor e pódio geral.
 // Regras de justiça e desempate vivem em src/utils/calcularPontos.js.
 // =====================================================================
 
 const pontoModel = require('../models/ponto.model');
 const fechamentoModel = require('../models/fechamento.model');
+const setorModel = require('../models/setor.model');
 const hierarquia = require('../utils/hierarquia');
 const { calcularPontuacao, montarRanking } = require('../utils/calcularPontos');
 const { ErroHttp } = require('../utils/http');
@@ -20,6 +21,10 @@ function mesDaRequisicao(req) {
 
 function usuarioEhAdmin(usuario) {
   return TIPOS_ADMIN.includes(usuario.tipo_usuario);
+}
+
+function ehGestor(usuario) {
+  return Boolean(usuario && ['GERENTE', 'LIDER'].includes(usuario.tipo_usuario));
 }
 
 /**
@@ -38,6 +43,7 @@ async function obterItensMes(mes) {
         usuario_id: resultado.usuario_id,
         nome: resultado.nome,
         cpf: resultado.cpf,
+        setor_id: resultado.setor_id,
         setor: resultado.setor,
         cargo: resultado.cargo,
         tipo_usuario: resultado.tipo_usuario,
@@ -48,8 +54,9 @@ async function obterItensMes(mes) {
         advertido: resultado.advertido,
         data_admissao: resultado.data_admissao,
         posicao_geral: resultado.posicao_geral,
-        posicao_time: resultado.posicao_time,
+        posicao_setor: resultado.posicao_setor,
         premio: resultado.premio,
+        setor_lider_id: resultado.setor_lider_id,
         posicao: resultado.posicao_geral
       }))
     };
@@ -58,7 +65,9 @@ async function obterItensMes(mes) {
   const mapa = await hierarquia.carregarMapa();
   const usuarios = [...mapa.values()].filter(
     (usuario) =>
-      usuario.status === 'APROVADO' && !TIPOS_ADMIN.includes(usuario.tipo_usuario)
+      usuario.status === 'APROVADO' &&
+      !TIPOS_ADMIN.includes(usuario.tipo_usuario) &&
+      Boolean(usuario.setor_id)
   );
 
   const totais = await pontoModel.somarPorUsuario(mes);
@@ -72,6 +81,7 @@ async function obterItensMes(mes) {
     return {
       usuario_id: usuario.id,
       nome: usuario.nome,
+      setor_id: usuario.setor_id,
       setor: usuario.setor,
       cargo: usuario.cargo,
       tipo_usuario: usuario.tipo_usuario,
@@ -88,107 +98,108 @@ async function obterItensMes(mes) {
   return { fechado: false, itens };
 }
 
-/** Ranking geral pronto (usa posições congeladas se o mês estiver fechado). */
-async function montarRankingDoMes(mes) {
-  const { fechado, itens } = await obterItensMes(mes);
-
-  if (fechado) {
-    const lista = [...itens].sort((a, b) => {
-      const posicaoA = Number(a.posicao_geral) || 9999;
-      const posicaoB = Number(b.posicao_geral) || 9999;
+function montarRankingFechado(itens, campoPosicao) {
+  const lista = [...itens]
+    .sort((a, b) => {
+      const posicaoA = Number(a[campoPosicao]) || 9999;
+      const posicaoB = Number(b[campoPosicao]) || 9999;
       return posicaoA - posicaoB;
-    });
-    return {
-      fechado,
-      itens,
-      ranking: {
-        lista: lista.map((item) => ({ ...item, posicao: item.posicao_geral })),
-        podio: lista
-          .filter((item) => Number(item.posicao_geral) >= 1 && Number(item.posicao_geral) <= 3)
-          .map((item) => ({ ...item, posicao: item.posicao_geral }))
-      }
-    };
-  }
-
-  return { fechado, itens, ranking: montarRanking(itens) };
-}
-
-/**
- * Monta o pódio de um "time".
- * Se o usuário tem subordinados, seu time são todos os vinculados a ele.
- * Se não tem, seu time é o time do superior imediato (ele + colegas).
- */
-async function montarMeuTime(usuario, itens, mapa) {
-  const descendentesProprios = await hierarquia.listarDescendentes(usuario.id, mapa);
-
-  let liderTime = null;
-  let idsMembros = new Set();
-
-  if (descendentesProprios.length > 0) {
-    liderTime = usuario;
-    for (const membro of descendentesProprios) idsMembros.add(Number(membro.id));
-  } else if (usuario.superior_imediato_id) {
-    const superior = mapa.get(Number(usuario.superior_imediato_id));
-    if (superior) {
-      liderTime = superior;
-      const membros = await hierarquia.listarDescendentes(superior.id, mapa);
-      for (const membro of membros) idsMembros.add(Number(membro.id));
-    }
-  }
-
-  if (!liderTime || idsMembros.size === 0) return null;
-
-  const membrosDoTime = itens.filter((item) => idsMembros.has(Number(item.usuario_id)));
-  if (membrosDoTime.length === 0) return null;
-
-  const resultado = montarRanking(membrosDoTime);
-  const minhaPosicao = resultado.lista.find(
-    (item) => Number(item.usuario_id) === Number(usuario.id)
-  );
+    })
+    .map((item) => ({ ...item, posicao: Number(item[campoPosicao]) }));
 
   return {
-    lider: {
-      id: liderTime.id,
-      nome: liderTime.nome,
-      tipo_usuario: liderTime.tipo_usuario,
-      setor: liderTime.setor
-    },
-    podio: resultado.podio,
-    lista: resultado.lista,
-    total: resultado.lista.length,
-    minha_posicao: minhaPosicao ? minhaPosicao.posicao : null
+    lista,
+    podio: lista
+      .filter((item) => Number(item[campoPosicao]) >= 1 && Number(item[campoPosicao]) <= 3)
+      .map((item) => ({ ...item, posicao: Number(item[campoPosicao]) }))
   };
 }
 
-/** Todos os times (usado pelo Admin): um pódio por avaliador. */
-async function montarTodosOsTimes(itens, mapa) {
-  const times = [];
+function montarRankingGeral(fechado, itens) {
+  if (fechado) return montarRankingFechado(itens, 'posicao_geral');
+  return montarRanking(itens);
+}
 
-  for (const usuario of mapa.values()) {
-    if (usuario.status !== 'APROVADO') continue;
-    if (TIPOS_ADMIN.includes(usuario.tipo_usuario)) continue;
+/** Agrupa os itens por setor e aplica as mesmas regras de justiça. */
+function montarRankingsPorSetor(fechado, itens) {
+  const grupos = new Map();
+  for (const item of itens) {
+    const setorId = Number(item.setor_id);
+    if (!setorId) continue;
+    if (!grupos.has(setorId)) {
+      grupos.set(setorId, {
+        setor_id: setorId,
+        setor: item.setor || `Setor ${setorId}`,
+        itens: []
+      });
+    }
+    grupos.get(setorId).itens.push(item);
+  }
 
-    const membros = await hierarquia.listarDescendentes(usuario.id, mapa);
-    if (membros.length === 0) continue;
-
-    const ids = new Set(membros.map((membro) => Number(membro.id)));
-    const membrosComPontuacao = itens.filter((item) => ids.has(Number(item.usuario_id)));
-    if (membrosComPontuacao.length === 0) continue;
-
-    const resultado = montarRanking(membrosComPontuacao);
-    times.push({
-      lider: {
-        id: usuario.id,
-        nome: usuario.nome,
-        tipo_usuario: usuario.tipo_usuario,
-        setor: usuario.setor
-      },
-      podio: resultado.podio,
-      total: resultado.lista.length
+  const setores = [];
+  for (const grupo of grupos.values()) {
+    const ranking = fechado
+      ? montarRankingFechado(grupo.itens, 'posicao_setor')
+      : montarRanking(grupo.itens);
+    setores.push({
+      setor_id: grupo.setor_id,
+      setor: grupo.setor,
+      ranking,
+      podio: ranking.podio,
+      total: ranking.lista.length
     });
   }
 
-  return times.sort((a, b) => a.lider.nome.localeCompare(b.lider.nome, 'pt-BR'));
+  return setores.sort((a, b) => a.setor.localeCompare(b.setor, 'pt-BR'));
+}
+
+/** Ranking geral + rankings por setor do mês. */
+async function montarRankingDoMes(mes) {
+  const { fechado, itens } = await obterItensMes(mes);
+  return {
+    fechado,
+    itens,
+    ranking: montarRankingGeral(fechado, itens),
+    setores: montarRankingsPorSetor(fechado, itens)
+  };
+}
+
+/**
+ * Visão "meu setor": pódio/lista dos setores do usuário.
+ * Administrador recebe todos os setores.
+ */
+async function montarMeuSetor(usuario, setoresRanking) {
+  let ids;
+  if (usuarioEhAdmin(usuario)) {
+    ids = setoresRanking.map((setor) => Number(setor.setor_id));
+  } else {
+    const vinculos = await hierarquia.membrosDoUsuario(usuario.id);
+    ids = [...new Set(vinculos.map((vinculo) => Number(vinculo.setor_id)))];
+  }
+
+  const meus = setoresRanking.filter((setor) => ids.includes(Number(setor.setor_id)));
+  if (meus.length === 0) return { setores: [], principal: null };
+
+  const detalhados = [];
+  for (const item of meus) {
+    const lider = await setorModel.liderAtivo(item.setor_id);
+    detalhados.push({
+      setor_id: item.setor_id,
+      setor: item.setor,
+      lider: lider
+        ? { id: lider.id, nome: lider.nome, cargo: lider.cargo }
+        : null,
+      podio: item.podio,
+      lista: item.ranking.lista,
+      total: item.total,
+      minha_posicao:
+        item.ranking.lista.find(
+          (linha) => Number(linha.usuario_id) === Number(usuario.id)
+        ) || null
+    });
+  }
+
+  return { setores: detalhados, principal: detalhados[0] };
 }
 
 // ---------------------------------------------------------------------
@@ -196,19 +207,46 @@ async function montarTodosOsTimes(itens, mapa) {
 // ---------------------------------------------------------------------
 async function ranking(req, res) {
   const mes = mesDaRequisicao(req);
-  const { fechado, itens, ranking: rankingGeral } = await montarRankingDoMes(mes);
-  const mapa = await hierarquia.carregarMapa();
+  const { fechado, itens, ranking: rankingGeral, setores } = await montarRankingDoMes(mes);
   const admin = usuarioEhAdmin(req.usuario);
+  const gestor = ehGestor(req.usuario);
 
-  const meuTime = await montarMeuTime(req.usuario, itens, mapa);
+  const meuSetor = await montarMeuSetor(req.usuario, setores);
+  const meusIds = new Set(
+    meuSetor.setores.map((setor) => Number(setor.setor_id))
+  );
 
-  // Privacidade: lista completa só para administradores.
-  // Líderes/gerentes veem a própria cadeia; colaboradores só o pódio.
+  // Privacidade: lista completa geral só para administradores.
   const listaGeral = admin ? rankingGeral.lista : [];
 
-  // Líderes/gerentes podem ver a lista do próprio time; colaborador só o pódio.
-  const podeVerListaTime = admin || req.usuario.tipo_usuario !== 'COLABORADOR';
-  const listaMeuTime = meuTime && podeVerListaTime ? meuTime.lista : [];
+  // Setores visíveis: admin vê todos; gestor vê os seus; colaborador vê
+  // apenas o pódio do seu setor.
+  const setoresVisiveis = setores
+    .filter((setor) => admin || meusIds.has(Number(setor.setor_id)))
+    .map((setor) => ({
+      setor_id: setor.setor_id,
+      setor: setor.setor,
+      podio: setor.podio,
+      lista: admin || gestor ? setor.ranking.lista : [],
+      total: setor.total,
+      minha_posicao:
+        setor.ranking.lista.find(
+          (item) => Number(item.usuario_id) === Number(req.usuario.id)
+        ) || null
+    }));
+
+  const meuSetorPublico = {
+    setores: meuSetor.setores.map((setor) => ({
+      ...setor,
+      lista: admin || gestor ? setor.lista : []
+    })),
+    principal: meuSetor.principal
+      ? {
+          ...meuSetor.principal,
+          lista: admin || gestor ? meuSetor.principal.lista : []
+        }
+      : null
+  };
 
   return res.json({
     mes,
@@ -219,20 +257,19 @@ async function ranking(req, res) {
       lista: listaGeral,
       total: rankingGeral.lista.length,
       minha_posicao:
-        rankingGeral.lista.find((item) => Number(item.usuario_id) === Number(req.usuario.id)) || null
+        rankingGeral.lista.find(
+          (item) => Number(item.usuario_id) === Number(req.usuario.id)
+        ) || null
     },
-    meu_time: meuTime
-      ? {
-          ...meuTime,
-          lista: podeVerListaTime ? listaMeuTime : []
-        }
-      : null,
-    times: admin ? await montarTodosOsTimes(itens, mapa) : []
+    setores: setoresVisiveis,
+    meu_setor: meuSetorPublico.principal,
+    meus_setores: meuSetorPublico.setores,
+    total_itens: itens.length
   });
 }
 
 // ---------------------------------------------------------------------
-// GET /api/ranking/podio  (público para usuários logados)
+// GET /api/ranking/podio  (pódio geral para usuários logados)
 // ---------------------------------------------------------------------
 async function podio(req, res) {
   const mes = mesDaRequisicao(req);
@@ -258,8 +295,7 @@ module.exports = {
   mesDaRequisicao,
   obterItensMes,
   montarRankingDoMes,
-  montarMeuTime,
-  montarTodosOsTimes,
+  montarMeuSetor,
   ranking,
   podio
 };

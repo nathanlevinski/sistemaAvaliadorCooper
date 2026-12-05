@@ -1,5 +1,5 @@
 -- =====================================================================
--- Dados iniciais (seed) - Sistema de Avaliação Cooperaliança
+-- Dados iniciais (seed) - Sistema de Avaliação Cooperaliança v2
 -- Executado automaticamente na primeira inicialização.
 -- Senhas abaixo já estão com hash bcrypt (cost 10).
 --   Admin Master ...... CPF 000.000.000-00 | senha admin123
@@ -9,25 +9,45 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
+-- SETORES
+-- Fomento: setor completo (Gerente + Líder + 2 Colaboradores).
+-- Desossa: setor de teste SEM LÍDER, para validar a regra de pausa.
+-- ---------------------------------------------------------------------
+INSERT INTO setores (id, nome, descricao, status, created_at) VALUES
+  (1, 'Fomento', 'Setor de fomento e relacionamento com cooperados.', 'ATIVO', '2026-01-05 08:00:00'),
+  (2, 'Desossa', 'Setor de desossa (seed de teste, sem Líder ativo).', 'ATIVO', '2026-01-05 08:00:00');
+
+-- ---------------------------------------------------------------------
 -- USUÁRIOS DE TESTE
--- Cadeia 1: Roberto (DIRETOR) -> Ricardo (GERENTE) -> Carlos (LIDER)
---           -> João e Maria (COLABORADORES)
--- Cadeia 2: Roberto (DIRETOR) -> Paula (GERENTE) -> Fernanda (ENCARREGADO)
---           -> Pedro (COLABORADOR)
+-- Fomento: Ricardo (GERENTE), Carlos (LIDER), João e Maria (COLAB).
+-- Desossa: Paula (GERENTE), Pedro e Fernanda (COLAB), sem Líder.
 -- ---------------------------------------------------------------------
 INSERT INTO usuarios
-  (id, nome, cpf, telefone, setor, cargo, tipo_usuario, superior_imediato_id, senha_hash, status, data_admissao, created_at)
+  (id, nome, cpf, telefone, setor_id, cargo, tipo_usuario, senha_hash, status, data_admissao, created_at)
 VALUES
-  (1, 'Administrador Master', '00000000000', '(45) 90000-0000', 'Diretoria', 'Administrador do Sistema', 'ADMIN_MASTER', NULL, '$2a$10$J7m2hGDeQmMvpf9vbJlgFeSVyy0vsPLW5bGnsSDo4O51XvkqheX9K', 'APROVADO', '2015-01-05', '2026-01-05 08:00:00'),
-  (2, 'Ana Ribeiro', '11111111111', '(45) 90000-0001', 'RH', 'Analista de RH', 'ADMIN_RH', 1, '$2a$10$uP6mO/mHyMFrReGcFPLk1OVr7cm3v.egNP7scZGmxmtrn7lnVoCU2', 'APROVADO', '2018-02-12', '2026-01-05 08:00:00'),
-  (3, 'Roberto Dias', '99999999999', '(45) 90000-0002', 'Diretoria', 'Diretor de Operações', 'DIRETOR', 1, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2014-06-01', '2026-01-05 08:00:00'),
-  (4, 'Ricardo Almeida', '22222222222', '(45) 90000-0003', 'Desossa', 'Gerente de Desossa', 'GERENTE', 3, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2016-03-14', '2026-01-05 08:00:00'),
-  (5, 'Carlos Souza', '33333333333', '(45) 90000-0004', 'Desossa', 'Líder de Desossa', 'LIDER', 4, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2019-08-20', '2026-01-05 08:00:00'),
-  (6, 'João Pereira', '44444444444', '(45) 90000-0005', 'Desossa', 'Auxiliar de Desossa', 'COLABORADOR', 5, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2022-04-04', '2026-01-05 08:00:00'),
-  (7, 'Maria Lima', '55555555555', '(45) 90000-0006', 'Desossa', 'Auxiliar de Desossa', 'COLABORADOR', 5, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2023-09-11', '2026-01-05 08:00:00'),
-  (8, 'Paula Mendes', '66666666666', '(45) 90000-0007', 'Embalagem', 'Gerente de Embalagem', 'GERENTE', 3, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2017-07-03', '2026-01-05 08:00:00'),
-  (9, 'Fernanda Rocha', '77777777777', '(45) 90000-0008', 'Embalagem', 'Encarregada de Embalagem', 'ENCARREGADO', 8, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2020-01-15', '2026-01-05 08:00:00'),
-  (10, 'Pedro Santos', '88888888888', '(45) 90000-0009', 'Embalagem', 'Operador de Embalagem', 'COLABORADOR', 9, '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2024-05-06', '2026-01-05 08:00:00');
+  (1, 'Administrador Master', '00000000000', '(45) 90000-0000', NULL, 'Administrador do Sistema', 'ADMIN_MASTER', '$2a$10$J7m2hGDeQmMvpf9vbJlgFeSVyy0vsPLW5bGnsSDo4O51XvkqheX9K', 'APROVADO', '2015-01-05', '2026-01-05 08:00:00'),
+  (2, 'Ana Ribeiro', '11111111111', '(45) 90000-0001', NULL, 'Analista de RH', 'ADMIN_RH', '$2a$10$uP6mO/mHyMFrReGcFPLk1OVr7cm3v.egNP7scZGmxmtrn7lnVoCU2', 'APROVADO', '2018-02-12', '2026-01-05 08:00:00'),
+  (3, 'Ricardo Almeida', '22222222222', '(45) 90000-0003', 1, 'Gerente de Fomento', 'GERENTE', '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2016-03-14', '2026-01-05 08:00:00'),
+  (4, 'Carlos Souza', '33333333333', '(45) 90000-0004', 1, 'Líder de Fomento', 'LIDER', '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2019-08-20', '2026-01-05 08:00:00'),
+  (5, 'João Pereira', '44444444444', '(45) 90000-0005', 1, 'Auxiliar de Fomento', 'COLABORADOR', '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2022-04-04', '2026-01-05 08:00:00'),
+  (6, 'Maria Lima', '55555555555', '(45) 90000-0006', 1, 'Auxiliar de Fomento', 'COLABORADOR', '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2023-09-11', '2026-01-05 08:00:00'),
+  (7, 'Paula Mendes', '66666666666', '(45) 90000-0007', 2, 'Gerente de Desossa', 'GERENTE', '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2017-07-03', '2026-01-05 08:00:00'),
+  (8, 'Pedro Santos', '88888888888', '(45) 90000-0009', 2, 'Operador de Desossa', 'COLABORADOR', '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2024-05-06', '2026-01-05 08:00:00'),
+  (9, 'Fernanda Rocha', '77777777777', '(45) 90000-0008', 2, 'Auxiliar de Desossa', 'COLABORADOR', '$2a$10$jBhhyyti.E.Dof416xICGeNPlZ4kPnFpAMtzeYJTVmdSJ3LqXBNrS', 'APROVADO', '2020-01-15', '2026-01-05 08:00:00');
+
+-- ---------------------------------------------------------------------
+-- VÍNCULOS SETORIAIS (fonte de verdade da avaliação)
+-- ---------------------------------------------------------------------
+INSERT INTO setor_membros
+  (id, setor_id, usuario_id, papel_no_setor, ativo, data_inicio, data_fim)
+VALUES
+  (1, 1, 3, 'GERENTE', 1, '2026-01-05', NULL),
+  (2, 1, 4, 'LIDER', 1, '2026-01-05', NULL),
+  (3, 1, 5, 'COLABORADOR', 1, '2026-01-05', NULL),
+  (4, 1, 6, 'COLABORADOR', 1, '2026-01-05', NULL),
+  (5, 2, 7, 'GERENTE', 1, '2026-01-05', NULL),
+  (6, 2, 8, 'COLABORADOR', 1, '2026-01-05', NULL),
+  (7, 2, 9, 'COLABORADOR', 1, '2026-01-05', NULL);
 
 -- ---------------------------------------------------------------------
 -- MOTIVOS DE DESCONTO

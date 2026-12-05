@@ -11,7 +11,6 @@ router.post('/login', asyncHandler(controller.login));
 router.post('/logout', asyncHandler(controller.logout));
 router.get('/sessao', identificarSessao, asyncHandler(controller.sessao));
 router.get('/me', autenticar, asyncHandler(controller.me));
-router.get('/superiores', asyncHandler(controller.listarSuperiores));
 router.get('/opcoes-cadastro', asyncHandler(controller.opcoesCadastro));
 
 module.exports = router;

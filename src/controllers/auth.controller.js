@@ -5,6 +5,7 @@
 
 const bcrypt = require('bcryptjs');
 const usuarioModel = require('../models/usuario.model');
+const setorModel = require('../models/setor.model');
 const hierarquia = require('../utils/hierarquia');
 const auditoria = require('../utils/auditoria');
 const { ErroHttp } = require('../utils/http');
@@ -12,7 +13,6 @@ const { gerarToken, definirCookieSessao, limparCookieSessao } = require('../midd
 const {
   TIPOS_USUARIO,
   TIPOS_ADMIN,
-  SETORES,
   normalizarCpf,
   cpfValido,
   texto,
@@ -31,10 +31,9 @@ async function cadastrar(req, res) {
   const nome = textoObrigatorio(req.body.nome_completo);
   const cpf = normalizarCpf(req.body.cpf);
   const telefone = texto(req.body.telefone);
-  const setor = texto(req.body.setor);
+  const setorId = inteiro(req.body.setor_id);
   const cargo = texto(req.body.cargo);
   const tipoUsuario = String(req.body.tipo_usuario || '').toUpperCase();
-  const superiorId = inteiro(req.body.superior_imediato_id);
   const senha = req.body.senha;
   const confirmarSenha = req.body.confirmar_senha;
   const dataAdmissao = texto(req.body.data_admissao);
@@ -42,6 +41,7 @@ async function cadastrar(req, res) {
   if (!nome) throw new ErroHttp(400, 'Informe o nome completo.');
   if (!cpfValido(cpf)) throw new ErroHttp(400, 'Informe um CPF válido (11 dígitos).');
   if (!tipoValido(tipoUsuario)) throw new ErroHttp(400, 'Selecione um tipo de usuário válido.');
+  if (!cargo) throw new ErroHttp(400, 'Informe o cargo.');
 
   // Segurança: cadastro público não cria administradores.
   if (TIPOS_ADMIN.includes(tipoUsuario)) {
@@ -51,22 +51,18 @@ async function cadastrar(req, res) {
     );
   }
 
-  if (setor && !SETORES.includes(setor)) throw new ErroHttp(400, 'Setor inválido.');
+  if (!setorId) throw new ErroHttp(400, 'Selecione o setor.');
+  const setor = await setorModel.buscarPorId(setorId);
+  if (!setor) throw new ErroHttp(400, 'Setor inválido.');
+  if (String(setor.status).toUpperCase() !== 'ATIVO') {
+    throw new ErroHttp(400, 'O setor selecionado está pausado. Escolha outro setor.');
+  }
+
   if (!senhaValida(senha)) throw new ErroHttp(400, 'A senha deve ter no mínimo 6 caracteres.');
   if (senha !== confirmarSenha) throw new ErroHttp(400, 'A senha e a confirmação não conferem.');
 
   if (await usuarioModel.existeCpf(cpf)) {
     throw new ErroHttp(409, 'Já existe um cadastro com este CPF.');
-  }
-
-  if (!superiorId) throw new ErroHttp(400, 'Selecione o superior imediato.');
-
-  const superior = await usuarioModel.buscarPorId(superiorId);
-  if (!superior || superior.status !== 'APROVADO') {
-    throw new ErroHttp(400, 'Superior imediato inválido ou não aprovado.');
-  }
-  if (superior.tipo_usuario === 'COLABORADOR') {
-    throw new ErroHttp(400, 'Um colaborador não pode ser superior imediato.');
   }
 
   const senhaHash = await bcrypt.hash(senha, CUSTO_BCRYPT);
@@ -75,10 +71,9 @@ async function cadastrar(req, res) {
     nome,
     cpf,
     telefone,
-    setor,
+    setor_id: setorId,
     cargo,
     tipo_usuario: tipoUsuario,
-    superior_imediato_id: superiorId,
     senha_hash: senhaHash,
     status: 'PENDENTE',
     data_admissao: dataAdmissao || null
@@ -88,8 +83,9 @@ async function cadastrar(req, res) {
     usuario_id: id,
     nome,
     cpf,
-    tipo_usuario: tipoUsuario,
-    superior_imediato_id: superiorId
+    setor_id: setorId,
+    setor: setor.nome,
+    tipo_usuario: tipoUsuario
   });
 
   return res.status(201).json({
@@ -138,13 +134,16 @@ async function login(req, res) {
 
   await auditoria.registrar(usuario.id, 'LOGIN', { cpf: usuario.cpf });
 
+  const setor = usuario.setor_id ? await setorModel.buscarPorId(usuario.setor_id) : null;
+
   return res.json({
     mensagem: 'Login realizado com sucesso.',
     usuario: {
       id: usuario.id,
       nome: usuario.nome,
       cpf: usuario.cpf,
-      setor: usuario.setor,
+      setor_id: usuario.setor_id,
+      setor: setor ? setor.nome : null,
       cargo: usuario.cargo,
       tipo_usuario: usuario.tipo_usuario
     }
@@ -163,43 +162,29 @@ async function logout(req, res) {
 // GET /api/auth/me
 // ---------------------------------------------------------------------
 async function me(req, res) {
-  const descendentes = await hierarquia.listarDescendentes(req.usuario.id);
-  const temTime = descendentes.length > 0;
-
-  return res.json({
-    usuario: req.usuario,
-    resumo: {
-      eh_admin: TIPOS_ADMIN.includes(req.usuario.tipo_usuario),
-      eh_master: req.usuario.tipo_usuario === 'ADMIN_MASTER',
-      eh_colaborador: req.usuario.tipo_usuario === 'COLABORADOR',
-      possui_time: temTime,
-      total_vinculados: descendentes.length
-    }
-  });
+  const resumo = await hierarquia.resumoPermissoes(req.usuario);
+  return res.json({ usuario: req.usuario, resumo });
 }
 
 // ---------------------------------------------------------------------
 // GET /api/auth/sessao
 // Consulta leve: responde sempre 200 dizendo se há sessão ativa.
-// Usada pela tela de login para redirecionar sem gerar erro no console.
 // ---------------------------------------------------------------------
 async function sessao(req, res) {
   if (!req.usuario) return res.json({ autenticado: false, usuario: null });
   return res.json({ autenticado: true, usuario: req.usuario });
 }
 
-// ---------------------------------------------------------------------
-// GET /api/auth/superiores (público, usado no cadastro)
-// ---------------------------------------------------------------------
-async function listarSuperiores(req, res) {
-  const superiores = await usuarioModel.listarSuperioresDisponiveis();
-  return res.json({ superiores });
-}
-
 /** Lista de setores e tipos para preencher os selects do cadastro. */
 async function opcoesCadastro(req, res) {
+  const setores = await setorModel.listar({ incluirPausados: false });
   return res.json({
-    setores: SETORES,
+    setores: setores.map((setor) => ({
+      id: setor.id,
+      nome: setor.nome,
+      descricao: setor.descricao,
+      status: setor.status
+    })),
     tipos_usuario: TIPOS_USUARIO.filter((tipo) => !TIPOS_ADMIN.includes(tipo)),
     tipos_admin: TIPOS_ADMIN
   });
@@ -211,6 +196,5 @@ module.exports = {
   logout,
   me,
   sessao,
-  listarSuperiores,
   opcoesCadastro
 };

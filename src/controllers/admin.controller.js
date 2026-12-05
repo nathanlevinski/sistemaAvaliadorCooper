@@ -10,7 +10,6 @@ const usuarioModel = require('../models/usuario.model');
 const pontoModel = require('../models/ponto.model');
 const fechamentoModel = require('../models/fechamento.model');
 const rankingController = require('./ranking.controller');
-const hierarquia = require('../utils/hierarquia');
 const { ErroHttp, enviarCsv } = require('../utils/http');
 const { mesAtual, mesValido, descreverMes } = require('../utils/datas');
 const { inteiro, texto, TIPOS_ADMIN } = require('../utils/validacao');
@@ -21,14 +20,15 @@ const { inteiro, texto, TIPOS_ADMIN } = require('../utils/validacao');
 async function estatisticas(req, res) {
   const mes = mesAtual();
 
-  const [porStatus, totalMotivos, fechamentoAtual, ultimoFechado, lancamentosMes, pendentes] =
+  const [porStatus, totalMotivos, fechamentoAtual, ultimoFechado, lancamentosMes, pendentes, setores] =
     await Promise.all([
       usuarioModel.contarPorStatus(),
       banco.get('SELECT COUNT(*) AS total FROM motivos_pontos WHERE ativo = 1'),
       fechamentoModel.buscarPorMes(mes),
       fechamentoModel.ultimoMesFechado(),
       banco.get('SELECT COUNT(*) AS total FROM lancamentos_pontos WHERE mes_ano = ?', [mes]),
-      banco.get("SELECT COUNT(*) AS total FROM usuarios WHERE status = 'PENDENTE'")
+      banco.get("SELECT COUNT(*) AS total FROM usuarios WHERE status = 'PENDENTE'"),
+      banco.all('SELECT status, COUNT(*) AS total FROM setores GROUP BY status')
     ]);
 
   const status = { PENDENTE: 0, APROVADO: 0, REPROVADO: 0, INATIVO: 0 };
@@ -36,9 +36,16 @@ async function estatisticas(req, res) {
     status[linha.status] = Number(linha.total);
   }
 
+  const statusSetores = { ATIVO: 0, PAUSADO: 0 };
+  for (const linha of setores) {
+    statusSetores[linha.status] = Number(linha.total);
+  }
+
   return res.json({
     mes_atual: mes,
     status_usuarios: status,
+    status_setores: statusSetores,
+    total_setores: statusSetores.ATIVO + statusSetores.PAUSADO,
     total_motivos_ativos: Number(totalMotivos.total),
     total_lancamentos_mes: Number(lancamentosMes.total),
     cadastros_pendentes: Number(pendentes.total),
@@ -111,7 +118,7 @@ async function relatorioMensalCsv(req, res) {
     res,
     `relatorio-mensal-${mes}.csv`,
     [
-      'Posicao',
+      'Posicao geral',
       'Nome',
       'Setor',
       'Cargo',
@@ -141,7 +148,7 @@ async function relatorioFuncionarioCsv(req, res) {
     item.total_descontos,
     item.total_bonus,
     item.pontuacao_final,
-    item.posicao_time || '',
+    item.posicao_setor || '',
     item.posicao_geral || '',
     item.premio || ''
   ]);
@@ -149,7 +156,7 @@ async function relatorioFuncionarioCsv(req, res) {
   return enviarCsv(
     res,
     `historico-${usuario.nome.replace(/[^\w]+/g, '-').toLowerCase()}.csv`,
-    ['Mes', 'Descricao', 'Descontos', 'Bonus', 'Pontuacao final', 'Posicao time', 'Posicao geral', 'Premio'],
+    ['Mes', 'Descricao', 'Descontos', 'Bonus', 'Pontuacao final', 'Posicao setor', 'Posicao geral', 'Premio'],
     linhas
   );
 }
@@ -199,38 +206,44 @@ async function relatorioAuditoriaCsv(req, res) {
   );
 }
 
-async function relatorioTimeCsv(req, res) {
+async function relatorioSetorCsv(req, res) {
   const mes = String(req.query.mes || '').trim() || mesAtual();
-  const liderId = inteiro(req.query.lider_id);
+  const setorId = inteiro(req.query.setor_id);
   if (!mesValido(mes)) throw new ErroHttp(400, 'Mês inválido.');
-  if (!liderId) throw new ErroHttp(400, 'Informe o líder do time.');
+  if (!setorId) throw new ErroHttp(400, 'Informe o setor.');
 
-  const mapa = await hierarquia.carregarMapa();
-  const lider = mapa.get(Number(liderId));
-  if (!lider) throw new ErroHttp(404, 'Líder não encontrado.');
+  const setor = await banco.get('SELECT id, nome FROM setores WHERE id = ?', [setorId]);
+  if (!setor) throw new ErroHttp(404, 'Setor não encontrado.');
 
-  const membros = await hierarquia.listarDescendentes(liderId, mapa);
-  const ids = new Set(membros.map((membro) => Number(membro.id)));
-  const { itens } = await rankingController.obterItensMes(mes);
-  const doTime = itens.filter((item) => ids.has(Number(item.usuario_id)));
+  const { fechado, itens } = await rankingController.obterItensMes(mes);
+  const doSetor = itens.filter((item) => Number(item.setor_id) === Number(setorId));
   const { montarRanking } = require('../utils/calcularPontos');
-  const resultado = montarRanking(doTime);
+  const resultado = montarRanking(doSetor);
 
   const linhas = resultado.lista.map((item) => [
     item.posicao,
     item.nome,
-    item.setor,
     item.cargo,
     item.total_descontos,
     item.total_bonus,
     item.pontuacao_final,
-    item.total_faltas
+    item.total_faltas,
+    Number(item.advertido) ? 'SIM' : 'NAO'
   ]);
 
   return enviarCsv(
     res,
-    `time-${lider.nome.replace(/[^\w]+/g, '-').toLowerCase()}-${mes}.csv`,
-    ['Posicao no time', 'Nome', 'Setor', 'Cargo', 'Descontos', 'Bonus', 'Pontuacao', 'Faltas'],
+    `setor-${setor.nome.replace(/[^\w]+/g, '-').toLowerCase()}-${mes}.csv`,
+    [
+      'Posicao no setor',
+      'Nome',
+      'Cargo',
+      'Descontos',
+      'Bonus',
+      'Pontuacao',
+      'Faltas',
+      'Advertencia escrita'
+    ],
     linhas
   );
 }
@@ -246,8 +259,10 @@ async function usuariosParaRelatorio(req, res) {
       .map((usuario) => ({
         id: usuario.id,
         nome: usuario.nome,
+        setor_id: usuario.setor_id,
         setor: usuario.setor,
-        tipo_usuario: usuario.tipo_usuario
+        tipo_usuario: usuario.tipo_usuario,
+        papel_no_setor: usuario.papel_no_setor
       }))
   });
 }
@@ -259,6 +274,6 @@ module.exports = {
   relatorioFuncionarioCsv,
   relatorioPremiacoesCsv,
   relatorioAuditoriaCsv,
-  relatorioTimeCsv,
+  relatorioSetorCsv,
   usuariosParaRelatorio
 };

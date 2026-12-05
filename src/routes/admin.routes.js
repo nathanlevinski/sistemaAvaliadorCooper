@@ -17,6 +17,6 @@ router.get('/relatorios/mensal.csv', asyncHandler(controller.relatorioMensalCsv)
 router.get('/relatorios/funcionario.csv', asyncHandler(controller.relatorioFuncionarioCsv));
 router.get('/relatorios/premiacoes.csv', asyncHandler(controller.relatorioPremiacoesCsv));
 router.get('/relatorios/auditoria.csv', asyncHandler(controller.relatorioAuditoriaCsv));
-router.get('/relatorios/time.csv', asyncHandler(controller.relatorioTimeCsv));
+router.get('/relatorios/setor.csv', asyncHandler(controller.relatorioSetorCsv));
 
 module.exports = router;

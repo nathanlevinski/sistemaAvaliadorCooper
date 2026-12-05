@@ -1,42 +1,78 @@
 // =====================================================================
 // src/utils/hierarquia.js
-// REGRA DE OURO: avaliação por VÍNCULO (superior_imediato_id), em cascata.
-// Quem está acima avalia todos abaixo; quem está abaixo nunca avalia acima.
+// REGRA DE OURO v2: avaliação por SETOR, nunca por hierarquia direta.
+//   * Administradores avaliam qualquer usuário não administrativo.
+//   * Gerente avalia Líder e Colaborador do MESMO setor.
+//   * Líder avalia Colaborador do MESMO setor.
+//   * Colaborador não avalia ninguém.
+//   * Nunca há avaliação de baixo para cima.
+//
+// A fonte de verdade são os vínculos ATIVOS de setor_membros. O campo
+// usuarios.setor_id serve apenas para exibição/filtro (setor principal).
 // =====================================================================
 
 const usuarioModel = require('../models/usuario.model');
+const setorModel = require('../models/setor.model');
+const { ErroHttp } = require('./http');
 const { TIPOS_ADMIN } = require('./validacao');
 
-/** Carrega a árvore inteira em memória (escala pequena, uso local). */
+const MENSAGEM_SETOR_PAUSADO =
+  'Setor pausado - sem Líder ativo. Peça ao Admin para atrelar novo Líder.';
+const MENSAGEM_SETOR_SEM_GERENTE =
+  'Setor pausado - sem Gerente ativo. Peça ao Admin para atrelar novo Gerente.';
+
+function ehAdmin(usuario) {
+  return Boolean(usuario && TIPOS_ADMIN.includes(usuario.tipo_usuario));
+}
+
+function ehGestor(usuario) {
+  return Boolean(usuario && ['GERENTE', 'LIDER'].includes(usuario.tipo_usuario));
+}
+
+/** Carrega a lista de usuários em memória (escala pequena, uso local). */
 async function carregarMapa() {
   const usuarios = await usuarioModel.listarArvore();
   return new Map(usuarios.map((usuario) => [Number(usuario.id), usuario]));
 }
 
-/**
- * Verifica se possivelAncestralId está acima de usuarioId na cadeia,
- * subindo por superior_imediato_id. Protege contra ciclos.
- */
-function estaNaCadeiaAcima(mapa, possivelAncestralId, usuarioId) {
-  const ancestralId = Number(possivelAncestralId);
-  const visitados = new Set();
-  let atual = mapa.get(Number(usuarioId));
+async function membrosDoUsuario(usuarioId) {
+  return setorModel.membrosDoUsuario(usuarioId);
+}
 
-  while (atual && atual.superior_imediato_id) {
-    const superiorId = Number(atual.superior_imediato_id);
-    if (visitados.has(superiorId)) return false; // ciclo de dados
-    visitados.add(superiorId);
-
-    if (superiorId === ancestralId) return true;
-    atual = mapa.get(superiorId);
+async function papeisDoUsuario(usuarioId) {
+  const vinculos = await setorModel.membrosDoUsuario(usuarioId);
+  const mapa = new Map();
+  for (const vinculo of vinculos) {
+    mapa.set(Number(vinculo.setor_id), vinculo.papel_no_setor);
   }
-  return false;
+  return mapa;
+}
+
+/** Retorna os setores em que os dois usuários possuem vínculo ativo. */
+async function setoresEmComum(usuarioAId, usuarioBId) {
+  const [vinculosA, vinculosB] = await Promise.all([
+    setorModel.membrosDoUsuario(usuarioAId),
+    setorModel.membrosDoUsuario(usuarioBId)
+  ]);
+
+  const papeisB = new Map(
+    vinculosB.map((vinculo) => [Number(vinculo.setor_id), vinculo.papel_no_setor])
+  );
+
+  return vinculosA
+    .filter((vinculo) => papeisB.has(Number(vinculo.setor_id)))
+    .map((vinculo) => ({
+      setor_id: Number(vinculo.setor_id),
+      setor_nome: vinculo.setor_nome,
+      setor_status: vinculo.setor_status,
+      papel_avaliador: vinculo.papel_no_setor,
+      papel_avaliado: papeisB.get(Number(vinculo.setor_id))
+    }));
 }
 
 /**
  * REGRA CENTRAL: podeAvaliar(avaliadorId, avaliadoId).
- * Retorna true apenas quando o avaliado está ABAIXO do avaliador
- * (direta ou indiretamente) e ambos estão aptos.
+ * Usa exclusivamente os vínculos ativos em setor_membros.
  */
 async function podeAvaliar(avaliadorId, avaliadoId, mapaExistente) {
   const idAvaliador = Number(avaliadorId);
@@ -44,127 +80,298 @@ async function podeAvaliar(avaliadorId, avaliadoId, mapaExistente) {
   if (!idAvaliador || !idAvaliado || idAvaliador === idAvaliado) return false;
 
   const mapa = mapaExistente || (await carregarMapa());
-  const avaliador = mapa.get(idAvaliador);
-  const avaliado = mapa.get(idAvaliado);
+  let avaliador = mapa.get(idAvaliador);
+  let avaliado = mapa.get(idAvaliado);
 
+  if (!avaliador) avaliador = await usuarioModel.buscarPorId(idAvaliador);
+  if (!avaliado) avaliado = await usuarioModel.buscarPorId(idAvaliado);
   if (!avaliador || !avaliado) return false;
-  if (avaliado.status === 'INATIVO' || avaliado.status === 'REPROVADO') return false;
 
-  // Admin Master/RH têm poder operacional sobre qualquer usuário.
-  if (TIPOS_ADMIN.includes(avaliador.tipo_usuario)) {
-    return avaliador.status === 'APROVADO';
+  if (avaliador.status !== 'APROVADO') return false;
+  if (avaliado.status !== 'APROVADO' || TIPOS_ADMIN.includes(avaliado.tipo_usuario)) {
+    return false;
   }
 
-  // Colaborador nunca avalia ninguém (regra explícita).
+  // Admin Master/RH têm poder operacional sobre qualquer usuário comum.
+  if (ehAdmin(avaliador)) return true;
+
+  // Colaborador nunca avalia ninguém.
   if (avaliador.tipo_usuario === 'COLABORADOR') return false;
 
-  return estaNaCadeiaAcima(mapa, idAvaliador, idAvaliado);
+  const comuns = await setoresEmComum(idAvaliador, idAvaliado);
+  for (const vinculo of comuns) {
+    if (
+      vinculo.papel_avaliador === 'GERENTE' &&
+      ['LIDER', 'COLABORADOR'].includes(vinculo.papel_avaliado)
+    ) {
+      return true;
+    }
+    if (
+      vinculo.papel_avaliador === 'LIDER' &&
+      vinculo.papel_avaliado === 'COLABORADOR'
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** Setor onde a avaliação é permitida (ou o setor do alvo, para admins). */
+async function setorDeAvaliacao(avaliadorId, avaliadoId) {
+  const avaliador = await usuarioModel.buscarPorId(avaliadorId);
+  const avaliado = await usuarioModel.buscarPorId(avaliadoId);
+  if (!avaliador || !avaliado) return null;
+
+  if (ehAdmin(avaliador)) {
+    return setorModel.setorPrincipal(avaliadoId);
+  }
+
+  const comuns = await setoresEmComum(avaliadorId, avaliadoId);
+  const permitido = comuns.find((vinculo) => {
+    if (vinculo.papel_avaliador === 'GERENTE') {
+      return ['LIDER', 'COLABORADOR'].includes(vinculo.papel_avaliado);
+    }
+    return (
+      vinculo.papel_avaliador === 'LIDER' && vinculo.papel_avaliado === 'COLABORADOR'
+    );
+  });
+
+  if (!permitido) return null;
+  return setorModel.buscarPorId(permitido.setor_id);
+}
+
+async function setorDeAvaliacaoSeguro(avaliador, avaliadoId) {
+  if (ehAdmin(avaliador)) {
+    return setorModel.setorPrincipal(avaliadoId);
+  }
+  return setorDeAvaliacao(avaliador.id, avaliadoId);
 }
 
 /**
- * Lista todos os subordinados (diretos e indiretos) de um usuário.
- * @returns {Promise<Array<{...usuario, nivel:number}>>}
+ * Trava de setor pausado, validada no backend antes de qualquer lançamento.
+ * - sem Líder ativo: bloqueia TODOS os lançamentos no setor;
+ * - sem Gerente ativo: bloqueia apenas lançamentos feitos por Gerente.
  */
-async function listarDescendentes(usuarioId, mapaExistente) {
-  const mapa = mapaExistente || (await carregarMapa());
-  const filhosPorSuperior = new Map();
-
-  for (const usuario of mapa.values()) {
-    const superiorId = usuario.superior_imediato_id ? Number(usuario.superior_imediato_id) : null;
-    if (!superiorId) continue;
-    if (!filhosPorSuperior.has(superiorId)) filhosPorSuperior.set(superiorId, []);
-    filhosPorSuperior.get(superiorId).push(usuario);
+async function validarSetorLancamento(avaliador, avaliadoId) {
+  const setor = await setorDeAvaliacaoSeguro(avaliador, avaliadoId);
+  if (!setor) {
+    throw new ErroHttp(403, 'Não foi possível identificar o setor desta avaliação.');
   }
 
-  const resultado = [];
-  const visitados = new Set([Number(usuarioId)]);
-  let fila = [{ id: Number(usuarioId), nivel: 0 }];
+  if (String(setor.status).toUpperCase() === 'PAUSADO') {
+    throw new ErroHttp(403, MENSAGEM_SETOR_PAUSADO);
+  }
 
-  while (fila.length > 0) {
-    const proximaFila = [];
-    for (const item of fila) {
-      const filhos = filhosPorSuperior.get(item.id) || [];
-      for (const filho of filhos) {
-        if (visitados.has(Number(filho.id))) continue;
-        visitados.add(Number(filho.id));
-        resultado.push({ ...filho, nivel: item.nivel + 1 });
-        proximaFila.push({ id: Number(filho.id), nivel: item.nivel + 1 });
+  const lideres = await setorModel.contarPapelAtivo(setor.id, 'LIDER');
+  if (lideres === 0) {
+    throw new ErroHttp(403, MENSAGEM_SETOR_PAUSADO);
+  }
+
+  if (!ehAdmin(avaliador)) {
+    const papeis = await papeisDoUsuario(avaliador.id);
+    const papelNoSetor = papeis.get(Number(setor.id));
+    if (papelNoSetor === 'GERENTE') {
+      const gerentes = await setorModel.contarPapelAtivo(setor.id, 'GERENTE');
+      if (gerentes === 0) {
+        throw new ErroHttp(403, MENSAGEM_SETOR_SEM_GERENTE);
       }
     }
-    fila = proximaFila;
+  }
+
+  return setor;
+}
+
+/**
+ * Lista quem o usuário logado pode avaliar.
+ * Cada item traz o setor e o papel do avaliado naquele setor.
+ */
+async function listarAvaliaveis(usuario) {
+  const mapa = await carregarMapa();
+
+  if (ehAdmin(usuario)) {
+    return [...mapa.values()]
+      .filter(
+        (alvo) =>
+          Number(alvo.id) !== Number(usuario.id) &&
+          alvo.status === 'APROVADO' &&
+          !TIPOS_ADMIN.includes(alvo.tipo_usuario)
+      )
+      .map((alvo) => ({
+        id: alvo.id,
+        nome: alvo.nome,
+        setor: alvo.setor,
+        setor_id: alvo.setor_id,
+        cargo: alvo.cargo,
+        tipo_usuario: alvo.tipo_usuario,
+        papel_no_setor: alvo.papel_no_setor,
+        nivel: null,
+        direto: false
+      }));
+  }
+
+  const vinculos = await setorModel.membrosDoUsuario(usuario.id);
+  const encontrados = new Map();
+
+  for (const vinculo of vinculos) {
+    const membros = await setorModel.membrosAtivos(vinculo.setor_id);
+
+    for (const membro of membros) {
+      if (Number(membro.id) === Number(usuario.id)) continue;
+      if (membro.status !== 'APROVADO') continue;
+      if (TIPOS_ADMIN.includes(membro.tipo_usuario)) continue;
+
+      let nivel = null;
+      if (vinculo.papel_no_setor === 'GERENTE') {
+        if (membro.papel_no_setor === 'LIDER') nivel = 1;
+        else if (membro.papel_no_setor === 'COLABORADOR') nivel = 2;
+      } else if (vinculo.papel_no_setor === 'LIDER') {
+        if (membro.papel_no_setor === 'COLABORADOR') nivel = 1;
+      }
+
+      if (nivel === null) continue;
+
+      const anterior = encontrados.get(Number(membro.id));
+      if (!anterior || nivel < anterior.nivel) {
+        encontrados.set(Number(membro.id), {
+          id: membro.id,
+          nome: membro.nome,
+          setor: vinculo.setor_nome,
+          setor_id: vinculo.setor_id,
+          cargo: membro.cargo,
+          tipo_usuario: membro.tipo_usuario,
+          papel_no_setor: membro.papel_no_setor,
+          nivel,
+          direto: nivel === 1
+        });
+      }
+    }
+  }
+
+  return [...encontrados.values()].sort((a, b) => {
+    if (a.nivel !== b.nivel) return Number(a.nivel) - Number(b.nivel);
+    return a.nome.localeCompare(b.nome, 'pt-BR');
+  });
+}
+
+/**
+ * Regra de visualização de histórico (item 4.8 v2).
+ * Admin vê tudo; GERENTE/LIDER veem o próprio setor; COLABORADOR vê a si.
+ */
+async function podeVisualizar(usuarioLogado, alvoId) {
+  if (!usuarioLogado) return false;
+  if (Number(usuarioLogado.id) === Number(alvoId)) return true;
+  if (ehAdmin(usuarioLogado)) return true;
+
+  const alvo = await usuarioModel.buscarPorId(alvoId);
+  if (!alvo || TIPOS_ADMIN.includes(alvo.tipo_usuario)) return false;
+
+  const papeis = await papeisDoUsuario(usuarioLogado.id);
+  const gerenciaAlgumSetor = [...papeis.values()].some(
+    (papel) => papel === 'GERENTE' || papel === 'LIDER'
+  );
+  if (!gerenciaAlgumSetor) return false;
+
+  const comuns = await setoresEmComum(usuarioLogado.id, alvoId);
+  return comuns.some((vinculo) => {
+    const papel = papeis.get(Number(vinculo.setor_id));
+    return papel === 'GERENTE' || papel === 'LIDER';
+  });
+}
+
+/** Setores que o usuário pode visualizar (admin: todos). */
+async function setoresVisiveis(usuario) {
+  if (ehAdmin(usuario)) return setorModel.listar();
+
+  const vinculos = await setorModel.membrosDoUsuario(usuario.id);
+  const ids = [...new Set(vinculos.map((vinculo) => Number(vinculo.setor_id)))];
+  const setores = [];
+  for (const id of ids) {
+    const setor = await setorModel.buscarPorId(id);
+    if (setor) setores.push(setor);
+  }
+  return setores;
+}
+
+/**
+ * Monta a visão "Meu Setor": para admins, todos os setores; para
+ * gerentes, todos os setores em que atuam; para os demais, o seu setor.
+ */
+async function montarMeuSetor(usuario) {
+  const setores = await setoresVisiveis(usuario);
+  const resultado = [];
+
+  for (const setor of setores) {
+    const membros = await setorModel.membrosAtivos(setor.id);
+    resultado.push({
+      id: setor.id,
+      nome: setor.nome,
+      descricao: setor.descricao,
+      status: setor.status,
+      lider: await setorModel.liderAtivo(setor.id),
+      gerente: await setorModel.gerenteAtivo(setor.id),
+      membros: membros.map((membro) => ({
+        id: membro.id,
+        nome: membro.nome,
+        cargo: membro.cargo,
+        setor: setor.nome,
+        setor_id: setor.id,
+        tipo_usuario: membro.tipo_usuario,
+        papel_no_setor: membro.papel_no_setor,
+        data_inicio: membro.data_inicio,
+        status: membro.status
+      }))
+    });
   }
 
   return resultado;
 }
 
-/** Cadeia de superiores até o topo (do mais próximo ao mais distante). */
-async function listarAncestrais(usuarioId, mapaExistente) {
-  const mapa = mapaExistente || (await carregarMapa());
-  const ancestrais = [];
-  const visitados = new Set();
-  let atual = mapa.get(Number(usuarioId));
+/** Resumo enviado em /api/auth/me para montar a navegação. */
+async function resumoPermissoes(usuario) {
+  const admin = ehAdmin(usuario);
+  const vinculos = admin ? [] : await setorModel.membrosDoUsuario(usuario.id);
+  const setores = await setoresVisiveis(usuario);
 
-  while (atual && atual.superior_imediato_id) {
-    const superiorId = Number(atual.superior_imediato_id);
-    if (visitados.has(superiorId)) break;
-    visitados.add(superiorId);
-    const superior = mapa.get(superiorId);
-    if (!superior) break;
-    ancestrais.push(superior);
-    atual = superior;
-  }
-
-  return ancestrais;
-}
-
-/**
- * Time do usuário para fins de ranking: o conjunto de subordinados do
- * seu superior imediato (ou seja, o usuário + os colegas de equipe).
- */
-async function membrosTimeDoUsuario(usuarioId, mapaExistente) {
-  const mapa = mapaExistente || (await carregarMapa());
-  const usuario = mapa.get(Number(usuarioId));
-  if (!usuario || !usuario.superior_imediato_id) return [];
-  return listarDescendentes(usuario.superior_imediato_id, mapa);
-}
-
-/**
- * Regra de visualização de histórico (item 4.8).
- * Admin vê tudo; superiores veem a própria cadeia; colaborador vê a si.
- */
-async function podeVisualizar(usuarioLogado, alvoId, mapaExistente) {
-  if (!usuarioLogado) return false;
-  if (Number(usuarioLogado.id) === Number(alvoId)) return true;
-  if (TIPOS_ADMIN.includes(usuarioLogado.tipo_usuario)) return true;
-
-  const tiposComCadeia = ['DIRETOR', 'GERENTE', 'SUPERVISOR', 'ENCARREGADO', 'LIDER'];
-  if (!tiposComCadeia.includes(usuarioLogado.tipo_usuario)) return false;
-
-  const mapa = mapaExistente || (await carregarMapa());
-  return estaNaCadeiaAcima(mapa, usuarioLogado.id, alvoId);
-}
-
-/** Evita definir superior de forma circular (self ou descendente). */
-async function superiorValido(usuarioId, superiorId, mapaExistente) {
-  const idUsuario = Number(usuarioId);
-  const idSuperior = Number(superiorId);
-  if (!idSuperior) return true; // sem superior é permitido (topo)
-  if (idUsuario === idSuperior) return false;
-
-  const mapa = mapaExistente || (await carregarMapa());
-  if (!mapa.has(idSuperior)) return false;
-
-  // O novo superior não pode estar abaixo do usuário.
-  return !estaNaCadeiaAcima(mapa, idUsuario, idSuperior);
+  return {
+    eh_admin: admin,
+    eh_master: usuario.tipo_usuario === 'ADMIN_MASTER',
+    eh_colaborador: usuario.tipo_usuario === 'COLABORADOR',
+    eh_lider: usuario.tipo_usuario === 'LIDER',
+    eh_gerente: usuario.tipo_usuario === 'GERENTE',
+    eh_gestor:
+      admin || usuario.tipo_usuario === 'LIDER' || usuario.tipo_usuario === 'GERENTE',
+    possui_setor: setores.length > 0,
+    total_setores: setores.length,
+    setores: setores.map((setor) => ({
+      id: setor.id,
+      nome: setor.nome,
+      status: setor.status
+    })),
+    vinculos: vinculos.map((vinculo) => ({
+      setor_id: vinculo.setor_id,
+      setor_nome: vinculo.setor_nome,
+      papel_no_setor: vinculo.papel_no_setor
+    }))
+  };
 }
 
 module.exports = {
+  MENSAGEM_SETOR_PAUSADO,
+  MENSAGEM_SETOR_SEM_GERENTE,
+  ehAdmin,
+  ehGestor,
   carregarMapa,
-  estaNaCadeiaAcima,
+  membrosDoUsuario,
+  papeisDoUsuario,
+  setoresEmComum,
   podeAvaliar,
-  listarDescendentes,
-  listarAncestrais,
-  membrosTimeDoUsuario,
+  setorDeAvaliacao,
+  setorDeAvaliacaoSeguro,
+  validarSetorLancamento,
+  listarAvaliaveis,
   podeVisualizar,
-  superiorValido
+  setoresVisiveis,
+  montarMeuSetor,
+  resumoPermissoes
 };

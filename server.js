@@ -60,6 +60,7 @@ app.use(
 // ---------------------------------------------------------------------
 app.use('/api/auth', require('./src/routes/auth.routes'));
 app.use('/api/usuarios', require('./src/routes/usuarios.routes'));
+app.use('/api/setores', require('./src/routes/setores.routes'));
 app.use('/api/pontos', require('./src/routes/pontos.routes'));
 app.use('/api/ranking', require('./src/routes/ranking.routes'));
 app.use('/api/fechamentos', require('./src/routes/fechamento.routes'));

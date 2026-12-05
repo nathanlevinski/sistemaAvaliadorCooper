@@ -50,8 +50,8 @@ const API = {
   patch(caminho, corpo) {
     return this.requisicao(caminho, { metodo: 'PATCH', corpo });
   },
-  del(caminho) {
-    return this.requisicao(caminho, { metodo: 'DELETE' });
+  del(caminho, corpo) {
+    return this.requisicao(caminho, { metodo: 'DELETE', corpo });
   }
 };
 
@@ -100,25 +100,38 @@ function iniciais(nome) {
 
 const ROTULOS_TIPO = {
   COLABORADOR: 'Colaborador',
-  ENCARREGADO: 'Encarregado',
   LIDER: 'Líder',
-  SUPERVISOR: 'Supervisor',
   GERENTE: 'Gerente',
-  DIRETOR: 'Diretor',
   ADMIN_RH: 'Admin RH',
   ADMIN_MASTER: 'Admin Master'
 };
 
 const CLASSES_TIPO = {
   COLABORADOR: 'badge--cinza',
-  ENCARREGADO: 'badge--azul',
   LIDER: 'badge--azul',
-  SUPERVISOR: 'badge--azul',
   GERENTE: 'badge--verde',
-  DIRETOR: 'badge--verde',
   ADMIN_RH: 'badge--laranja',
   ADMIN_MASTER: 'badge--laranja'
 };
+
+const ROTULOS_PAPEL_SETOR = {
+  GERENTE: 'Gerente',
+  LIDER: 'Líder',
+  COLABORADOR: 'Colaborador'
+};
+
+const CLASSES_STATUS_SETOR = {
+  ATIVO: 'badge--verde',
+  PAUSADO: 'badge--laranja'
+};
+
+function rotuloPapelSetor(papel) {
+  return ROTULOS_PAPEL_SETOR[papel] || papel || '—';
+}
+
+function classeStatusSetor(status) {
+  return CLASSES_STATUS_SETOR[status] || 'badge--cinza';
+}
 
 function rotuloTipo(tipo) {
   return ROTULOS_TIPO[tipo] || tipo || '';
@@ -447,8 +460,8 @@ const Comum = {
 
     const itens = [
       { href: 'dashboard.html', rotulo: 'Dashboard' },
-      { href: 'meu-time.html', rotulo: 'Meu Time', visivel: this.resumo.possui_time || this.resumo.eh_admin },
-      { href: 'lancamento.html', rotulo: 'Lançar Evento', visivel: !this.resumo.eh_colaborador },
+      { href: 'meu-setor.html', rotulo: 'Meu Setor', visivel: this.resumo.possui_setor || this.resumo.eh_admin },
+      { href: 'lancamento.html', rotulo: 'Lançar Evento', visivel: this.resumo.eh_gestor },
       { href: 'ranking.html', rotulo: 'Ranking' },
       { href: 'historico.html', rotulo: 'Histórico' },
       { href: 'admin.html', rotulo: 'Painel Admin', visivel: this.resumo.eh_admin },
@@ -558,6 +571,8 @@ window.formatarPontos = formatarPontos;
 window.iniciais = iniciais;
 window.rotuloTipo = rotuloTipo;
 window.classeTipo = classeTipo;
+window.rotuloPapelSetor = rotuloPapelSetor;
+window.classeStatusSetor = classeStatusSetor;
 window.mesAtual = mesAtual;
 window.el = el;
 window.badge = badge;

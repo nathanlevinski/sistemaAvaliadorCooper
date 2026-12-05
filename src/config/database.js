@@ -169,9 +169,36 @@ async function transaction(executar) {
 // ---------------------------------------------------------------------
 // Criação do schema e carga inicial (seed)
 // ---------------------------------------------------------------------
+async function colunasDaTabelaUsuarios() {
+  if (DB_CLIENT === 'pg') {
+    const linhas = await all(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_name = 'usuarios'`
+    );
+    return linhas.map((linha) => linha.column_name);
+  }
+  const linhas = await all('PRAGMA table_info(usuarios)');
+  return linhas.map((linha) => linha.name);
+}
+
+async function garantirSchemaV2() {
+  const colunas = await colunasDaTabelaUsuarios();
+  if (colunas.length === 0) return;
+
+  if (colunas.includes('superior_imediato_id') && !colunas.includes('setor_id')) {
+    throw new Error(
+      'Banco no formato v1 (superior_imediato_id). O sistema agora usa setores. ' +
+        'Como os dados são de teste/fictícios, execute "npm run reset" para recriar o banco no modelo v2.'
+    );
+  }
+}
+
 async function inicializarBanco() {
   const schema = fs.readFileSync(CAMINHO_SCHEMA, 'utf8');
   await exec(schema);
+
+  await garantirSchemaV2();
 
   const total = await get('SELECT COUNT(*) AS total FROM usuarios');
   const jaPossuiDados = total && Number(total.total) > 0;

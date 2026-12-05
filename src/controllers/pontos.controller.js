@@ -198,9 +198,15 @@ async function lancar(req, res) {
   if (!pode) {
     throw new ErroHttp(
       403,
-      'Você só pode avaliar pessoas que estão abaixo de você na sua cadeia hierárquica.'
+      'Você só pode avaliar pessoas do seu setor: Gerente avalia Líder e Colaborador; Líder avalia Colaborador. Avaliação de baixo para cima é proibida.'
     );
   }
+
+  // Trava de setor pausado / sem Líder ativo (regra 4.5).
+  const setorDaAvaliacao = await hierarquia.validarSetorLancamento(
+    req.usuario,
+    avaliadoId
+  );
 
   const motivo = await pontoModel.buscarMotivoPorId(motivoId);
   if (!motivo || !Number(motivo.ativo)) {
@@ -240,6 +246,7 @@ async function lancar(req, res) {
   const id = await pontoModel.criarLancamento({
     avaliador_id: req.usuario.id,
     avaliado_id: avaliadoId,
+    setor_id: setorDaAvaliacao.id,
     motivo_id: motivo.id,
     pontos: Number(motivo.pontos),
     data_evento: dataEvento,
@@ -371,7 +378,11 @@ async function extrato(req, res) {
       total_lancamentos: lancamentos.length
     },
     posicao: resultado
-      ? { geral: resultado.posicao_geral, time: resultado.posicao_time, premio: resultado.premio }
+      ? {
+          geral: resultado.posicao_geral,
+          setor: resultado.posicao_setor,
+          premio: resultado.premio
+        }
       : null,
     lancamentos
   });
@@ -384,9 +395,9 @@ async function painel(req, res) {
   const mes = String(req.query.mes || '').trim() || mesAtual();
   validarMes(mes);
 
-  const { fechado, itens, ranking } = await rankingController.montarRankingDoMes(mes);
-  const mapa = await hierarquia.carregarMapa();
-  const meuTime = await rankingController.montarMeuTime(req.usuario, itens, mapa);
+  const { fechado, ranking, setores } = await rankingController.montarRankingDoMes(mes);
+  const meuSetor = await rankingController.montarMeuSetor(req.usuario, setores);
+  const principal = meuSetor.principal;
 
   const [resumo, lancamentos, resultado] = await Promise.all([
     pontoModel.resumoUsuarioMes(req.usuario.id, mes),
@@ -407,9 +418,12 @@ async function painel(req, res) {
 
   const minhaPosicaoGeral =
     ranking.lista.find((item) => Number(item.usuario_id) === Number(req.usuario.id)) || null;
-  const minhaPosicaoTime = meuTime
-    ? meuTime.lista.find((item) => Number(item.usuario_id) === Number(req.usuario.id)) || null
-    : null;
+  const minhaPosicaoSetor =
+    principal && principal.lista
+      ? principal.lista.find(
+          (item) => Number(item.usuario_id) === Number(req.usuario.id)
+        ) || null
+      : null;
 
   return res.json({
     mes,
@@ -419,6 +433,7 @@ async function painel(req, res) {
       id: req.usuario.id,
       nome: req.usuario.nome,
       setor: req.usuario.setor,
+      setor_id: req.usuario.setor_id,
       cargo: req.usuario.cargo,
       tipo_usuario: req.usuario.tipo_usuario
     },
@@ -434,8 +449,8 @@ async function painel(req, res) {
     lancamentos,
     posicao: {
       geral: minhaPosicaoGeral ? minhaPosicaoGeral.posicao : null,
-      time: minhaPosicaoTime ? minhaPosicaoTime.posicao : null,
-      time_lider: meuTime ? meuTime.lider.nome : null,
+      setor: minhaPosicaoSetor ? minhaPosicaoSetor.posicao : null,
+      setor_lider: principal && principal.lider ? principal.lider.nome : null,
       premio: resultado ? resultado.premio : null
     },
     podio: ranking.podio.map((item) => ({
@@ -446,16 +461,31 @@ async function painel(req, res) {
       posicao: item.posicao,
       premio: item.premio || null
     })),
-    meu_time: meuTime
+    meu_setor: principal
       ? {
-          lider: meuTime.lider,
-          podio: meuTime.podio.map((item) => ({
+          id: principal.setor_id,
+          nome: principal.setor,
+          lider: principal.lider,
+          podio: principal.podio.map((item) => ({
             usuario_id: item.usuario_id,
             nome: item.nome,
             pontuacao_final: item.pontuacao_final,
             posicao: item.posicao
           })),
-          total: meuTime.total
+          total: principal.total
+        }
+      : null,
+    // Compatibilidade com telas antigas.
+    meu_time: principal
+      ? {
+          lider: principal.lider,
+          podio: principal.podio.map((item) => ({
+            usuario_id: item.usuario_id,
+            nome: item.nome,
+            pontuacao_final: item.pontuacao_final,
+            posicao: item.posicao
+          })),
+          total: principal.total
         }
       : null
   });

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meu Setor | Avaliação Cooperaliança</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/meu-setor.css">
+</head>
+<body>
+  <header id="app-header" class="app-header"></header>
+
+  <main class="container pagina">
+    <div class="cabecalho-pagina">
+      <div class="cabecalho-pagina__texto">
+        <h1>Meu setor</h1>
+        <p>Pessoas e vínculos do setor. A avaliação acontece sempre dentro do setor.</p>
+      </div>
+      <div class="cabecalho-pagina__acoes">
+        <div class="filtro-mes">
+          <label class="form-label" for="mes-setor">Mês</label>
+          <input class="form-input" type="month" id="mes-setor">
+        </div>
+        <a class="btn btn--primario btn--grande" href="lancamento.html">+ Lançar evento</a>
+      </div>
+    </div>
+
+    <div class="grid grid--3 kpis-setor" id="kpis-setor">
+      <div class="kpi">
+        <div class="kpi__rotulo">Pessoas</div>
+        <div class="kpi__valor" id="kpi-total">—</div>
+        <div class="kpi__nota">nos setores visíveis</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi__rotulo">Setores</div>
+        <div class="kpi__valor" id="kpi-setores">—</div>
+        <div class="kpi__nota">ativos no seu escopo</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi__rotulo">Média de pontos</div>
+        <div class="kpi__valor" id="kpi-media">—</div>
+        <div class="kpi__nota">no mês selecionado</div>
+      </div>
+    </div>
+
+    <section class="card mt-1">
+      <div class="card__cabecalho">
+        <div>
+          <h2 class="card__titulo">Pessoas do setor</h2>
+          <p class="card__subtitulo" id="subtitulo-setor">Carregando...</p>
+        </div>
+        <input
+          class="form-input busca-setor"
+          type="search"
+          id="busca-setor"
+          placeholder="Buscar por nome, cargo ou setor"
+          aria-label="Buscar no meu setor"
+        >
+      </div>
+
+      <div id="lista-setor">
+        <div class="carregando">
+          <span class="spinner"></span>
+          <span>Carregando setor...</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../js/comum.js"></script>
+  <script src="../js/meu-setor.js"></script>
+</body>
+</html>

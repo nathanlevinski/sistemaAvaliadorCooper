@@ -78,7 +78,7 @@
           classe: 'vazio',
           texto:
             funcionarios.length === 0
-              ? 'Você não possui pessoas abaixo de você na cadeia hierárquica. Se isso estiver errado, procure o RH.'
+              ? 'Você não possui pessoas avaliáveis no seu setor. Se isso estiver errado, procure o RH.'
               : 'Nenhuma pessoa encontrada para esta busca.'
         })
       );
@@ -107,11 +107,9 @@
         el('span', {
           classe: 'opcao-funcionario__nivel',
           texto:
-            pessoa.nivel === 1
-              ? 'Direto'
-              : pessoa.nivel
-                ? `Indireto (nível ${pessoa.nivel})`
-                : rotuloTipo(pessoa.tipo_usuario)
+            pessoa.papel_no_setor
+              ? rotuloPapelSetor(pessoa.papel_no_setor)
+              : rotuloTipo(pessoa.tipo_usuario)
         })
       );
 

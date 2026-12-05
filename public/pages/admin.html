@@ -29,6 +29,7 @@
         Pendentes <span class="tab-contador" id="contador-pendentes" hidden>0</span>
       </button>
       <button class="tab" type="button" role="tab" data-tab="usuarios">Usuários</button>
+      <button class="tab" type="button" role="tab" data-tab="setores">Setores</button>
       <button class="tab somente-master" type="button" role="tab" data-tab="motivos">Motivos</button>
       <button class="tab" type="button" role="tab" data-tab="auditoria">Auditoria</button>
       <button class="tab" type="button" role="tab" data-tab="relatorios">Relatórios</button>
@@ -57,6 +58,11 @@
           <div class="kpi__rotulo">Motivos ativos</div>
           <div class="kpi__valor" id="kpi-motivos">—</div>
           <div class="kpi__nota">descontos e bônus</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__rotulo">Setores ativos</div>
+          <div class="kpi__valor" id="kpi-setores-ativos">—</div>
+          <div class="kpi__nota" id="kpi-setores-pausados">— pausado(s)</div>
         </div>
         <div class="kpi">
           <div class="kpi__rotulo">Mês atual</div>
@@ -127,6 +133,9 @@
           <select class="form-select" id="filtro-tipo" aria-label="Filtrar por tipo">
             <option value="">Todos os tipos</option>
           </select>
+          <select class="form-select" id="filtro-setor" aria-label="Filtrar por setor">
+            <option value="">Todos os setores</option>
+          </select>
         </div>
 
         <div id="tabela-usuarios" class="tabela-wrapper">
@@ -164,33 +173,28 @@
               <input class="form-input" id="novo-telefone" type="tel" maxlength="15">
             </div>
             <div class="form-grupo">
+              <label class="form-label" for="novo-admissao">Data de admissão</label>
+              <input class="form-input" id="novo-admissao" type="date">
+            </div>
+          </div>
+
+          <div class="form-linha form-linha--2">
+            <div class="form-grupo">
               <label class="form-label" for="novo-setor">Setor</label>
               <select class="form-select" id="novo-setor">
                 <option value="">Selecione...</option>
               </select>
+              <span class="form-ajuda">Obrigatório para perfis não administrativos.</span>
             </div>
-          </div>
-
-          <div class="form-linha form-linha--2">
             <div class="form-grupo">
               <label class="form-label" for="novo-cargo">Cargo</label>
               <input class="form-input" id="novo-cargo" type="text">
             </div>
-            <div class="form-grupo">
-              <label class="form-label" for="novo-tipo">Tipo de usuário <span class="form-obrigatorio">*</span></label>
-              <select class="form-select" id="novo-tipo" required></select>
-            </div>
           </div>
 
-          <div class="form-linha form-linha--2">
-            <div class="form-grupo">
-              <label class="form-label" for="novo-superior">Superior imediato</label>
-              <select class="form-select" id="novo-superior"></select>
-            </div>
-            <div class="form-grupo">
-              <label class="form-label" for="novo-admissao">Data de admissão</label>
-              <input class="form-input" id="novo-admissao" type="date">
-            </div>
+          <div class="form-grupo">
+            <label class="form-label" for="novo-tipo">Tipo de usuário <span class="form-obrigatorio">*</span></label>
+            <select class="form-select" id="novo-tipo" required></select>
           </div>
 
           <div class="form-grupo">
@@ -202,6 +206,28 @@
           <button class="btn btn--primario" type="submit" id="botao-criar-usuario">Criar usuário</button>
         </form>
       </section>
+    </section>
+
+    <!-- SETORES -->
+    <section class="painel-tab" id="painel-setores" role="tabpanel" hidden>
+      <div class="card">
+        <div class="card__cabecalho">
+          <div>
+            <h2 class="card__titulo">Setores</h2>
+            <p class="card__subtitulo">
+              Crie, pause e gerencie vínculos. Cada setor tem no máximo um Líder ativo;
+              sem Líder, os lançamentos ficam bloqueados.
+            </p>
+          </div>
+          <button class="btn btn--primario btn--pequeno" type="button" id="botao-novo-setor">+ Novo setor</button>
+        </div>
+        <div id="tabela-setores" class="tabela-wrapper">
+          <div class="carregando">
+            <span class="spinner"></span>
+            <span>Carregando setores...</span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- MOTIVOS -->
@@ -271,17 +297,17 @@
         </section>
 
         <section class="card">
-          <h2 class="card__titulo">Relatório por time</h2>
-          <p class="card__subtitulo">Classificação dentro do time de um avaliador.</p>
+          <h2 class="card__titulo">Relatório por setor</h2>
+          <p class="card__subtitulo">Classificação e pontos dentro de um setor.</p>
           <div class="form-grupo">
-            <label class="form-label" for="rel-time-mes">Mês</label>
-            <input class="form-input" type="month" id="rel-time-mes">
+            <label class="form-label" for="rel-setor-mes">Mês</label>
+            <input class="form-input" type="month" id="rel-setor-mes">
           </div>
           <div class="form-grupo">
-            <label class="form-label" for="rel-lider-select">Líder / avaliador</label>
-            <select class="form-select" id="rel-lider-select"></select>
+            <label class="form-label" for="rel-setor-select">Setor</label>
+            <select class="form-select" id="rel-setor-select"></select>
           </div>
-          <a class="btn btn--secundario" id="link-time" href="#">Baixar CSV do time</a>
+          <a class="btn btn--secundario" id="link-setor" href="#">Baixar CSV do setor</a>
         </section>
 
         <section class="card">

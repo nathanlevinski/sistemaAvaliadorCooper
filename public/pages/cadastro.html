@@ -59,34 +59,25 @@
 
         <div class="form-linha form-linha--2">
           <div class="form-grupo">
-            <label class="form-label" for="setor">Setor</label>
-            <select class="form-select" id="setor" name="setor">
-              <option value="">Selecione...</option>
+            <label class="form-label" for="setor_id">Setor <span class="form-obrigatorio">*</span></label>
+            <select class="form-select" id="setor_id" name="setor_id" required>
+              <option value="">Carregando setores...</option>
             </select>
+            <span class="form-ajuda">O setor define quem pode avaliar você.</span>
           </div>
 
           <div class="form-grupo">
-            <label class="form-label" for="cargo">Cargo</label>
-            <input class="form-input" id="cargo" name="cargo" type="text" placeholder="Ex.: Auxiliar de Desossa">
+            <label class="form-label" for="cargo">Cargo <span class="form-obrigatorio">*</span></label>
+            <input class="form-input" id="cargo" name="cargo" type="text" placeholder="Ex.: Auxiliar de Desossa" required>
           </div>
         </div>
 
-        <div class="form-linha form-linha--2">
-          <div class="form-grupo">
-            <label class="form-label" for="tipo_usuario">Tipo de usuário <span class="form-obrigatorio">*</span></label>
-            <select class="form-select" id="tipo_usuario" name="tipo_usuario" required>
-              <option value="">Selecione...</option>
-            </select>
-            <span class="form-ajuda">Perfis administrativos são criados apenas pelo Admin Master.</span>
-          </div>
-
-          <div class="form-grupo">
-            <label class="form-label" for="superior_imediato_id">Superior imediato <span class="form-obrigatorio">*</span></label>
-            <select class="form-select" id="superior_imediato_id" name="superior_imediato_id" required>
-              <option value="">Carregando...</option>
-            </select>
-            <span class="form-ajuda">É este vínculo que define quem pode avaliar você.</span>
-          </div>
+        <div class="form-grupo">
+          <label class="form-label" for="tipo_usuario">Tipo de usuário <span class="form-obrigatorio">*</span></label>
+          <select class="form-select" id="tipo_usuario" name="tipo_usuario" required>
+            <option value="">Selecione...</option>
+          </select>
+          <span class="form-ajuda">Perfis administrativos são criados apenas pelo Admin Master.</span>
         </div>
 
         <hr class="divisor">

@@ -82,8 +82,8 @@
     document.getElementById('posicao-geral').textContent = dados.posicao.geral
       ? `${dados.posicao.geral}º lugar`
       : '—';
-    document.getElementById('posicao-time').textContent = dados.posicao.time
-      ? `${dados.posicao.time}º lugar`
+    document.getElementById('posicao-time').textContent = dados.posicao.setor
+      ? `${dados.posicao.setor}º lugar`
       : '—';
     document.getElementById('premio-usuario').textContent = dados.posicao.premio || '—';
 
@@ -104,11 +104,13 @@
       mensagemVazia: 'Ainda não há pontuação lançada neste mês.'
     });
 
-    if (dados.meu_time) {
+    if (dados.meu_setor) {
       cardTime.hidden = false;
-      document.getElementById('lider-time').textContent = `Time de ${dados.meu_time.lider.nome}`;
-      renderizarPodio(podioTime, dados.meu_time.podio, {
-        mensagemVazia: 'Sem resultados no time.'
+      document.getElementById('lider-time').textContent = dados.meu_setor.lider
+        ? `Setor ${dados.meu_setor.nome} · Líder: ${dados.meu_setor.lider.nome}`
+        : `Setor ${dados.meu_setor.nome} · sem Líder ativo`;
+      renderizarPodio(podioTime, dados.meu_setor.podio, {
+        mensagemVazia: 'Sem resultados no setor.'
       });
     } else {
       cardTime.hidden = true;

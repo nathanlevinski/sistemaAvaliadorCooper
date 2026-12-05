@@ -13,6 +13,7 @@ router.use(autenticar);
 router.get('/', ...exigirAdmin, asyncHandler(controller.listar));
 router.get('/pendentes', ...exigirAdmin, asyncHandler(controller.pendentes));
 router.get('/avaliaveis', asyncHandler(controller.avaliaveis));
+router.get('/meu-setor', asyncHandler(controller.meuSetor));
 router.get('/meu-time', asyncHandler(controller.meuTime));
 
 router.post('/', ...exigirAdmin, asyncHandler(controller.criar));

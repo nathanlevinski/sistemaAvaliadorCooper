@@ -9,13 +9,14 @@ Identidade visual: verde escuro `#1A3C2A`, laranja `#F28C28` e branco. Layout mo
 
 ## 1. O que o sistema faz
 
-- Cadastro público com aprovação posterior do RH (fluxo `PENDENTE → APROVADO`).
-- Avaliação mensal por **cadeia hierárquica**: cada pessoa avalia somente quem está abaixo dela.
+- Cadastro público com setor obrigatório e aprovação posterior do Admin (`PENDENTE → APROVADO`).
+- Avaliação mensal por **setor**: Gerente avalia Líder e Colaborador do setor; Líder avalia Colaborador; Colaborador não avalia ninguém.
 - Pontuação de **100 pontos** por mês, com descontos, bônus, piso em 0 e teto de bônus de +30.
-- Ranking **geral** e **por time**, com pódio Top 3, desempates e regras de justiça.
+- Ranking **geral** e **por setor**, com pódio Top 3, desempates e regras de justiça.
+- Setor sem Líder ativo bloqueia todos os lançamentos com a mensagem oficial de pausa.
 - Fechamento mensal com prévia, publicação, premiação editável e reabertura formal.
-- Histórico permanente por colaborador, promoções e trocas de superior.
-- Painel administrativo com aprovações, usuários, motivos, auditoria e relatórios CSV.
+- Histórico permanente por colaborador, promoções, trocas de setor e substituições.
+- Painel administrativo com aprovações, usuários, setores, motivos, auditoria e relatórios CSV.
 - Dois níveis de administração: **Admin Master** e **Admin RH**.
 
 ---
@@ -156,6 +157,7 @@ Para atualizar depois: `git pull`. O restante do passo a passo (Node, `npm start
 | `npm run dev` | Inicia com `--watch` (reinicia ao alterar arquivos do backend). |
 | `npm run migrate` | Aplica schema + seed (somente se o banco estiver vazio). |
 | `npm run reset` | **Apaga** o banco SQLite local e recria com schema + seed. |
+| `npm test` | Roda o teste de fumaça da API v2 (com o servidor em execução). |
 
 > `npm run reset` é destrutivo: use apenas para limpar dados de teste.
 
@@ -179,32 +181,31 @@ O carregador de `.env` é simples e não depende de pacote externo. Variáveis j
 
 Senhas já vêm com hash bcrypt no seed. **Troque todas antes de qualquer uso real.**
 
-| Perfil | Nome | CPF (login) | Senha |
-| --- | --- | --- | --- |
-| Admin Master | Administrador Master | `000.000.000-00` | `admin123` |
-| Admin RH | Ana Ribeiro | `111.111.111-11` | `rh123` |
-| Diretor | Roberto Dias | `999.999.999-99` | `teste123` |
-| Gerente (Desossa) | Ricardo Almeida | `222.222.222-22` | `teste123` |
-| Líder (Desossa) | Carlos Souza | `333.333.333-33` | `teste123` |
-| Colaborador | João Pereira | `444.444.444-44` | `teste123` |
-| Colaboradora | Maria Lima | `555.555.555-55` | `teste123` |
-| Gerente (Embalagem) | Paula Mendes | `666.666.666-66` | `teste123` |
-| Encarregada | Fernanda Rocha | `777.777.777-77` | `teste123` |
-| Colaborador | Pedro Santos | `888.888.888-88` | `teste123` |
+| Perfil | Nome | Setor | CPF (login) | Senha |
+| --- | --- | --- | --- | --- |
+| Admin Master | Administrador Master | — | `000.000.000-00` | `admin123` |
+| Admin RH | Ana Ribeiro | — | `111.111.111-11` | `rh123` |
+| Gerente | Ricardo Almeida | Fomento | `222.222.222-22` | `teste123` |
+| Líder | Carlos Souza | Fomento | `333.333.333-33` | `teste123` |
+| Colaborador | João Pereira | Fomento | `444.444.444-44` | `teste123` |
+| Colaboradora | Maria Lima | Fomento | `555.555.555-55` | `teste123` |
+| Gerente | Paula Mendes | Desossa | `666.666.666-66` | `teste123` |
+| Colaboradora | Fernanda Rocha | Desossa | `777.777.777-77` | `teste123` |
+| Colaborador | Pedro Santos | Desossa | `888.888.888-88` | `teste123` |
 
-### Hierarquia fictícia
+### Setores fictícios
 
 ```
-Administrador Master (ADMIN_MASTER)
-└── Ana Ribeiro (ADMIN_RH)
-└── Roberto Dias (DIRETOR)
-    ├── Ricardo Almeida (GERENTE - Desossa)
-    │   └── Carlos Souza (LIDER - Desossa)
-    │       ├── João Pereira (COLABORADOR)
-    │       └── Maria Lima (COLABORADOR)
-    └── Paula Mendes (GERENTE - Embalagem)
-        └── Fernanda Rocha (ENCARREGADO)
-            └── Pedro Santos (COLABORADOR)
+Fomento
+├── Ricardo Almeida (GERENTE)
+├── Carlos Souza (LIDER)
+├── João Pereira (COLABORADOR)
+└── Maria Lima (COLABORADOR)
+
+Desossa (sem Líder ativo — usada para testar a pausa)
+├── Paula Mendes (GERENTE)
+├── Fernanda Rocha (COLABORADOR)
+└── Pedro Santos (COLABORADOR)
 ```
 
 O login aceita CPF com ou sem máscara; internamente é armazenado apenas com os 11 dígitos.
@@ -213,12 +214,25 @@ O login aceita CPF com ou sem máscara; internamente é armazenado apenas com os
 
 ## 5. Regras de negócio
 
-### 5.1 Hierarquia e permissão de avaliação
+### 5.1 Setores e permissão de avaliação
 
-- A árvore é definida por `usuarios.superior_imediato_id`.
-- **Regra de ouro:** o superior avalia qualquer pessoa da sua cadeia (direta ou indiretamente).
-- Ninguém avalia quem está acima ou fora da própria cadeia.
+- A avaliação é definida pelos vínculos ativos em `setor_membros` (`GERENTE`, `LIDER`, `COLABORADOR`).
+- **Regra de ouro:** a avaliação só acontece dentro do mesmo setor.
+- **ADMIN_MASTER / ADMIN_RH** podem avaliar qualquer usuário não administrativo de qualquer setor.
+- **GERENTE** avalia **LIDER** e **COLABORADOR** do seu setor.
+- **LIDER** avalia **COLABORADOR** do seu setor.
+- **COLABORADOR** não avalia ninguém. Nunca há avaliação de baixo para cima.
+- Um usuário tem **1 setor ativo por vez**; apenas **GERENTE** pode ter vínculo ativo em vários setores.
 - A validação é sempre refeita no backend por `podeAvaliar(avaliadorId, avaliadoId)` em `src/utils/hierarquia.js`. O frontend apenas esconde opções; ele não é a fonte de verdade.
+- `usuarios.setor_id` guarda o setor principal (exibição/filtro); a fonte de verdade são os vínculos ativos de `setor_membros`.
+
+### 5.1.1 Setor pausado / sem Líder
+
+- Sem **LÍDER ativo**, qualquer lançamento no setor é bloqueado com:
+  `Setor pausado - sem Líder ativo. Peça ao Admin para atrelar novo Líder.`
+- Sem **GERENTE ativo**, somente os lançamentos feitos por **GERENTE** são bloqueados; o Líder continua avaliando.
+- Ao inativar um Líder ou Gerente, o Admin escolhe um substituto. O sistema transfere os vínculos do setor para o substituto e registra a ação na auditoria.
+- Desligamento é sempre `status = INATIVO`; nenhum histórico é apagado.
 
 ### 5.2 Pontuação
 
@@ -236,7 +250,7 @@ pontuacao_final = 100 - total_descontos + total_bonus
 
 ### 5.3 Ranking e pódio
 
-- Há **Top 3 por time** e **Top 3 geral da empresa**.
+- Há **Top 3 por setor** e **Top 3 geral da empresa**.
 - Critérios de desempate, nesta ordem:
   1. menos faltas sem justificativa;
   2. maior tempo de casa (data de admissão mais antiga);
@@ -244,6 +258,7 @@ pontuacao_final = 100 - total_descontos + total_bonus
 - **Advertência escrita** exclui a pessoa do Top 3.
 - **Falta sem justificativa** impede a 1ª colocação.
 - O campo `premio` é editável pelo administrador após o fechamento.
+- Administradores não entram no ranking.
 
 ### 5.4 Fechamento do mês
 
@@ -257,9 +272,9 @@ pontuacao_final = 100 - total_descontos + total_bonus
 
 | Perfil | O que enxerga |
 | --- | --- |
-| Admin Master / Admin RH | Todos os usuários, resultados, relatórios e auditoria. |
-| Diretor / Gerente | Própria cadeia (diretos e indiretos) + pódio público. |
-| Líder / Encarregado / Supervisor | Próprios liderados + pódio público. |
+| Admin Master / Admin RH | Todos os setores, usuários, resultados, relatórios e auditoria. |
+| Gerente | Todos os setores em que atua + pódios públicos. |
+| Líder | Próprio setor + pódios públicos. |
 | Colaborador | Próprios dados, próprio extrato e pódio público Top 3. |
 
 ### 5.6 Admin Master x Admin RH
@@ -288,13 +303,13 @@ Toda ação restrita ao Master responde com a mensagem:
 | Arquivo | Finalidade |
 | --- | --- |
 | `public/pages/login.html` | Login por CPF e senha; redireciona se já houver sessão. |
-| `public/pages/cadastro.html` | Cadastro público com superior imediato obrigatório. |
+| `public/pages/cadastro.html` | Cadastro público com setor obrigatório (select vindo do banco). |
 | `public/pages/dashboard.html` | Painel pessoal: pontos, posições, prêmio, extrato e pódios. |
-| `public/pages/meu-time.html` | Lista de vinculados diretos e indiretos, com busca. |
+| `public/pages/meu-setor.html` | Setores visíveis, pessoas vinculadas, líder/gerente e pontos. |
 | `public/pages/lancamento.html` | Wizard de lançamento em 3 toques: pessoa → motivo → confirmar. |
-| `public/pages/ranking.html` | Pódio geral, pódio do time, classificação e times. |
-| `public/pages/historico.html` | Extrato por mês, linha do tempo mensal e carreira. |
-| `public/pages/admin.html` | Painel com abas: visão geral, pendentes, usuários, motivos, auditoria, relatórios e fechamento. |
+| `public/pages/ranking.html` | Pódio geral, pódio do meu setor, classificação e pódios por setor. |
+| `public/pages/historico.html` | Extrato por mês, linha do tempo mensal e carreira/trocas de setor. |
+| `public/pages/admin.html` | Painel com abas: visão geral, pendentes, usuários, setores, motivos, auditoria, relatórios e fechamento. |
 | `public/pages/fechamento.html` | Prévia, fechamento, resultado publicado, prêmios e reabertura. |
 
 Cada página possui seu próprio CSS em `public/css/` e seu próprio JS em `public/js/`. O arquivo `public/css/style.css` concentra o design system e `public/js/comum.js` concentra utilitários compartilhados (requisições, navegação, formatação, toast, modal e pódio).
@@ -323,7 +338,7 @@ sistemaAvaliadorCooper/
 │   │   ├── login.css
 │   │   ├── cadastro.css
 │   │   ├── dashboard.css
-│   │   ├── meu-time.css
+│   │   ├── meu-setor.css
 │   │   ├── lancamento.css
 │   │   ├── ranking.css
 │   │   ├── historico.css
@@ -334,7 +349,7 @@ sistemaAvaliadorCooper/
 │   │   ├── auth.js
 │   │   ├── cadastro.js
 │   │   ├── dashboard.js
-│   │   ├── meu-time.js
+│   │   ├── meu-setor.js
 │   │   ├── lancamento.js
 │   │   ├── ranking.js
 │   │   ├── historico.js
@@ -344,18 +359,21 @@ sistemaAvaliadorCooper/
 │       ├── login.html
 │       ├── cadastro.html
 │       ├── dashboard.html
-│       ├── meu-time.html
+│       ├── meu-setor.html
 │       ├── lancamento.html
 │       ├── ranking.html
 │       ├── historico.html
 │       ├── admin.html
 │       └── fechamento.html
+├── tests/
+│   └── api.test.js                # Teste de fumaça end-to-end (npm test)
 └── src/
     ├── config/
     │   └── database.js           # CAMADA ÚNICA DE ACESSO AO BANCO
     ├── controllers/
     │   ├── auth.controller.js
     │   ├── usuarios.controller.js
+    │   ├── setores.controller.js
     │   ├── pontos.controller.js
     │   ├── ranking.controller.js
     │   ├── fechamento.controller.js
@@ -368,11 +386,13 @@ sistemaAvaliadorCooper/
     │   └── permissao.middleware.js
     ├── models/
     │   ├── usuario.model.js
+    │   ├── setor.model.js
     │   ├── ponto.model.js
     │   └── fechamento.model.js
     ├── routes/
     │   ├── auth.routes.js
     │   ├── usuarios.routes.js
+    │   ├── setores.routes.js
     │   ├── pontos.routes.js
     │   ├── ranking.routes.js
     │   ├── fechamento.routes.js
@@ -414,8 +434,7 @@ Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly`
 | POST | `/api/auth/logout` | Sessão |
 | GET | `/api/auth/sessao` | Público (responde 200 com `autenticado: true/false`) |
 | GET | `/api/auth/me` | Sessão |
-| GET | `/api/auth/superiores` | Público (cadastro) |
-| GET | `/api/auth/opcoes-cadastro` | Público |
+| GET | `/api/auth/opcoes-cadastro` | Público (setores ativos + tipos) |
 
 ### Usuários
 
@@ -423,11 +442,11 @@ Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly`
 | --- | --- | --- |
 | GET | `/api/usuarios` | Admin |
 | GET | `/api/usuarios/pendentes` | Admin |
-| GET | `/api/usuarios/avaliaveis` | Sessão (retorna apenas a própria cadeia) |
-| GET | `/api/usuarios/meu-time` | Sessão |
+| GET | `/api/usuarios/avaliaveis` | Sessão (retorna apenas quem o usuário pode avaliar no setor) |
+| GET | `/api/usuarios/meu-setor` | Sessão (setores e vínculos visíveis) |
 | POST | `/api/usuarios` | Admin |
-| GET | `/api/usuarios/:id` | Sessão (respeita hierarquia) |
-| GET | `/api/usuarios/:id/historico` | Sessão (respeita hierarquia) |
+| GET | `/api/usuarios/:id` | Sessão (respeita visibilidade por setor) |
+| GET | `/api/usuarios/:id/historico` | Sessão (respeita visibilidade por setor) |
 | PUT | `/api/usuarios/:id` | Admin |
 | PUT | `/api/usuarios/:id/senha` | Admin |
 | PATCH | `/api/usuarios/:id/tipo` | Admin |
@@ -436,16 +455,29 @@ Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly`
 | POST | `/api/usuarios/:id/reprovar` | Admin |
 | DELETE | `/api/usuarios/:id` | **Somente Master** (exclusão lógica) |
 
+### Setores
+
+| Método | Rota | Acesso |
+| --- | --- | --- |
+| GET | `/api/setores` | Admin |
+| POST | `/api/setores` | Admin |
+| GET | `/api/setores/:id` | Admin |
+| PUT | `/api/setores/:id` | Admin |
+| PATCH | `/api/setores/:id/status` | Admin |
+| GET | `/api/setores/:id/historico` | Admin |
+| POST | `/api/setores/:id/membros` | Admin |
+| DELETE | `/api/setores/:id/membros/:usuarioId` | Admin (aceita `substituto_id` no corpo) |
+
 ### Pontos
 
 | Método | Rota | Acesso |
 | --- | --- | --- |
 | GET | `/api/pontos/motivos` | Sessão |
 | POST/PUT/DELETE | `/api/pontos/motivos[/:id]` | **Somente Master** |
-| POST | `/api/pontos/lancamentos` | Sessão (valida hierarquia e travas) |
+| POST | `/api/pontos/lancamentos` | Sessão (valida setor, vínculo e travas) |
 | GET | `/api/pontos/lancamentos` | Sessão |
 | DELETE | `/api/pontos/lancamentos/:id` | Admin |
-| GET | `/api/pontos/extrato` | Sessão (respeita hierarquia) |
+| GET | `/api/pontos/extrato` | Sessão (respeita visibilidade por setor) |
 | GET | `/api/pontos/painel` | Sessão |
 
 ### Ranking e fechamento
@@ -474,7 +506,7 @@ Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly`
 | GET | `/api/admin/relatorios/funcionario.csv` | Admin |
 | GET | `/api/admin/relatorios/premiacoes.csv` | Admin |
 | GET | `/api/admin/relatorios/auditoria.csv` | Admin |
-| GET | `/api/admin/relatorios/time.csv` | Admin |
+| GET | `/api/admin/relatorios/setor.csv` | Admin |
 
 Os CSVs são separados por `;`, com BOM UTF-8, para abrir corretamente no Excel em português.
 
@@ -531,44 +563,67 @@ npm start
 
 ---
 
-## 10. Testes manuais obrigatórios
+## 10. Testes
 
-Os três cenários abaixo devem ser executados após `npm run reset` e `npm start`.
+### 10.1 Teste automatizado (API)
 
-### Cenário 1 — Líder tentando avaliar fora da cadeia: **bloqueado**
+Com o banco recém-criado e o servidor em execução:
 
-1. Entre como **Carlos Souza** (`333.333.333-33` / `teste123`).
+```bash
+npm run reset
+npm start
+# em outro terminal:
+npm test
+```
+
+O script `tests/api.test.js` cobre 54 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura e páginas estáticas.
+
+> O teste altera os dados locais. Rode `npm run reset` antes de repetir.
+
+### 10.2 Cenário 1 — Líder tentando avaliar fora do setor: **bloqueado**
+
+1. Entre como **Carlos Souza** (`333.333.333-33` / `teste123`, Líder do Fomento).
 2. Abra **Lançar Evento**.
-3. Verifique que apenas João e Maria aparecem na lista.
-4. (API) Tente lançar para Pedro (`88888888888`, fora da cadeia):
+3. Verifique que apenas João e Maria aparecem na lista (não aparece o Gerente nem ninguém da Desossa).
+4. (API) Tente lançar para Pedro (`88888888888`, da Desossa, `avaliado_id: 8`):
    ```bash
    curl -X POST http://localhost:3000/api/pontos/lancamentos ^
      -H "Content-Type: application/json" ^
-     -b cookies.txt -d "{\"avaliado_id\":10,\"motivo_id\":1,\"data_evento\":\"2026-12-01\"}"
+     -b cookies.txt -d "{\"avaliado_id\":8,\"motivo_id\":1,\"data_evento\":\"2026-12-01\"}"
    ```
-   Resultado esperado: **HTTP 403** com mensagem de permissão.
+   Resultado esperado: **HTTP 403** com a mensagem de avaliação permitida apenas no mesmo setor.
 
-### Cenário 2 — Colaborador tentando avaliar: **bloqueado**
+### 10.3 Cenário 2 — Colaborador tentando avaliar: **bloqueado**
 
 1. Entre como **João Pereira** (`444.444.444-44` / `teste123`).
 2. O menu não deve exibir **Lançar Evento**.
 3. Acesse `/pages/lancamento.html` diretamente: a lista de avaliáveis deve vir vazia.
 4. (API) `POST /api/pontos/lancamentos` para qualquer pessoa retorna **403**.
 
-### Cenário 3 — Gerente avaliando a cadeia inteira: **permitido**
+### 10.4 Cenário 3 — Gerente avaliando colaborador do setor: **permitido**
 
-1. Entre como **Ricardo Almeida** (`222.222.222-22` / `teste123`).
+1. Entre como **Ricardo Almeida** (`222.222.222-22` / `teste123`, Gerente do Fomento).
 2. Abra **Lançar Evento** e confirme que aparecem Carlos, João e Maria.
 3. Lance, por exemplo, "Atraso até 15 minutos" para o João.
 4. Abra o **Histórico** de João e confirme o lançamento e o desconto.
 5. Confirme que o painel de João reflete a nova pontuação.
 
+### 10.5 Cenário 4 — Setor sem Líder: **lançamento bloqueado**
+
+1. Entre como **Paula Mendes** (`666.666.666-66` / `teste123`, Gerente da Desossa).
+2. Abra **Lançar Evento** ou tente lançar pela API para Pedro/Fernanda.
+3. Resultado esperado: **HTTP 403** com exatamente:
+   `Setor pausado - sem Líder ativo. Peça ao Admin para atrelar novo Líder.`
+4. Como Admin Master, abra **Admin → Setores → Membros** da Desossa e atrele um Líder; os lançamentos são liberados.
+
 ### Verificações complementares
 
-- **Admin RH x Master**: entre como Ana (RH) e tente reabrir um mês fechado ou alterar valor de motivo; deve receber `Ação restrita ao Admin Master`.
+- **Admin RH x Master**: entre como Ana (RH) e tente criar administrador, alterar valor de motivo, excluir usuário ou reabrir mês; deve receber `Ação restrita ao Admin Master`.
+- **Gestão de setores**: crie um setor, atrele membros, tente um segundo Líder (deve bloquear) e pause/reative o setor.
+- **Substituição**: inative um Líder informando um substituto e confirme que o vínculo foi transferido e auditado.
 - **Bônus**: lance bônus até o teto e verifique o limite de +30/mês e os grupos `ELOGIO`/`COBERTURA`.
-- **Fechamento**: com o Master, feche um mês na tela `fechamento.html`, confira o pódio e o bloqueio de novos lançamentos; reabra com motivo e confira a auditoria.
-- **Privacidade**: como colaborador, `/api/ranking` deve retornar apenas o pódio público e a própria posição; a lista completa é exclusiva de administradores.
+- **Fechamento**: com o Master, feche um mês na tela `fechamento.html`, confira pódio por setor e bloqueio de novos lançamentos; reabra com motivo e confira a auditoria.
+- **Privacidade**: como colaborador, `/api/ranking` deve retornar apenas o pódio público e o próprio setor; a lista completa é exclusiva de administradores e gestores.
 - **Relatórios**: baixe os CSVs no painel admin e confira a abertura no Excel.
 
 ---
@@ -592,7 +647,7 @@ Os três cenários abaixo devem ser executados após `npm run reset` e `npm star
 | `EADDRINUSE` na porta 3000 | Outra instância rodando | Encerre o processo ou defina `PORT` no `.env`. |
 | Erro ao instalar `better-sqlite3` | Node muito antigo ou sem build tools | Atualize o Node (recomendado 20+) e rode `npm install` novamente. |
 | Login diz "cadastro pendente" | Usuário não aprovado | Entre como Admin RH/Master e aprove em **Pendentes**. |
-| Lista de avaliáveis vazia | Usuário não possui subordinados | Confira o `superior_imediato_id` no painel admin. |
+| Lista de avaliáveis vazia | Sem vínculo ativo no setor ou papel sem permissão | Confira os vínculos em **Admin → Setores → Membros**. |
 | Mês não fecha | Sem funcionários avaliáveis ou mês futuro | Verifique os cadastros aprovados e a data do mês. |
 | Pontos não mudam | Mês fechado | Peça ao Admin Master para reabrir com motivo. |
 | Banco corrompido após testes | Dados de teste inconsistentes | `npm run reset` para recriar. |

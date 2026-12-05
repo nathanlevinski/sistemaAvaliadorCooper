@@ -5,42 +5,24 @@
 
 const TIPOS_USUARIO = [
   'COLABORADOR',
-  'ENCARREGADO',
   'LIDER',
-  'SUPERVISOR',
   'GERENTE',
-  'DIRETOR',
   'ADMIN_RH',
   'ADMIN_MASTER'
 ];
 
 const TIPOS_ADMIN = ['ADMIN_RH', 'ADMIN_MASTER'];
 
-// Quem possui subordinados e pode lançar pontos (além dos admins).
-const TIPOS_AVALIADORES = [
-  'ENCARREGADO',
-  'LIDER',
-  'SUPERVISOR',
-  'GERENTE',
-  'DIRETOR',
-  'ADMIN_RH',
-  'ADMIN_MASTER'
-];
+// Quem pode lançar pontos (além dos admins).
+const TIPOS_AVALIADORES = ['LIDER', 'GERENTE', 'ADMIN_RH', 'ADMIN_MASTER'];
 
-const SETORES = [
-  'Abate',
-  'Desossa',
-  'Embalagem',
-  'Câmara Fria',
-  'Logística',
-  'Manutenção',
-  'Administrativo',
-  'RH',
-  'Comercial',
-  'Diretoria'
-];
+// Papéis dentro de um setor.
+const PAPEIS_SETOR = ['GERENTE', 'LIDER', 'COLABORADOR'];
+
+const SETORES = []; // v2: setores vêm do banco de dados (tabela setores)
 
 const STATUS_USUARIO = ['PENDENTE', 'APROVADO', 'REPROVADO', 'INATIVO'];
+const STATUS_SETOR = ['ATIVO', 'PAUSADO'];
 
 function normalizarCpf(valor) {
   return String(valor || '').replace(/\D/g, '');
@@ -64,6 +46,14 @@ function tipoValido(tipo) {
   return TIPOS_USUARIO.includes(String(tipo || '').toUpperCase());
 }
 
+function papelValido(papel) {
+  return PAPEIS_SETOR.includes(String(papel || '').toUpperCase());
+}
+
+function statusSetorValido(status) {
+  return STATUS_SETOR.includes(String(status || '').toUpperCase());
+}
+
 function senhaValida(senha) {
   return typeof senha === 'string' && senha.length >= 6;
 }
@@ -73,17 +63,30 @@ function inteiro(valor) {
   return Number.isInteger(numero) ? numero : null;
 }
 
+/** Papel no setor derivado do tipo de usuário. */
+function papelDoTipo(tipo) {
+  const normalizado = String(tipo || '').toUpperCase();
+  if (normalizado === 'GERENTE') return 'GERENTE';
+  if (normalizado === 'LIDER') return 'LIDER';
+  return 'COLABORADOR';
+}
+
 module.exports = {
   TIPOS_USUARIO,
   TIPOS_ADMIN,
   TIPOS_AVALIADORES,
+  PAPEIS_SETOR,
   SETORES,
   STATUS_USUARIO,
+  STATUS_SETOR,
   normalizarCpf,
   cpfValido,
   texto,
   textoObrigatorio,
   tipoValido,
+  papelValido,
+  statusSetorValido,
+  papelDoTipo,
   senhaValida,
   inteiro
 };

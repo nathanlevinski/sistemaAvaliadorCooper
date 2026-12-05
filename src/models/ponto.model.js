@@ -77,13 +77,14 @@ async function desativarMotivo(id) {
 async function criarLancamento(dados) {
   const registro = await banco.get(
     `INSERT INTO lancamentos_pontos
-       (avaliador_id, avaliado_id, motivo_id, pontos, data_evento, mes_ano,
-        observacao, created_at, criado_por)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (avaliador_id, avaliado_id, setor_id, motivo_id, pontos, data_evento,
+        mes_ano, observacao, created_at, criado_por)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING id`,
     [
       dados.avaliador_id,
       dados.avaliado_id,
+      dados.setor_id || null,
       dados.motivo_id,
       dados.pontos,
       dados.data_evento,
@@ -126,20 +127,26 @@ async function listarLancamentos(filtros = {}) {
     condicoes.push('l.motivo_id = ?');
     parametros.push(filtros.motivoId);
   }
+  if (filtros.setorId) {
+    condicoes.push('l.setor_id = ?');
+    parametros.push(filtros.setorId);
+  }
 
   const onde = condicoes.length > 0 ? `WHERE ${condicoes.join(' AND ')}` : '';
   const limite = Number.isInteger(filtros.limite) ? ` LIMIT ${filtros.limite}` : '';
 
   return banco.all(
-    `SELECT l.id, l.avaliador_id, l.avaliado_id, l.motivo_id, l.pontos,
+    `SELECT l.id, l.avaliador_id, l.avaliado_id, l.setor_id, l.motivo_id, l.pontos,
             l.data_evento, l.mes_ano, l.observacao, l.created_at, l.criado_por,
             m.codigo AS motivo_codigo, m.descricao AS motivo_descricao, m.tipo AS motivo_tipo,
-            av.nome AS avaliador_nome, ad.nome AS avaliado_nome, cr.nome AS criado_por_nome
+            av.nome AS avaliador_nome, ad.nome AS avaliado_nome, cr.nome AS criado_por_nome,
+            st.nome AS setor_nome
      FROM lancamentos_pontos l
      JOIN motivos_pontos m ON m.id = l.motivo_id
      JOIN usuarios av ON av.id = l.avaliador_id
      JOIN usuarios ad ON ad.id = l.avaliado_id
      LEFT JOIN usuarios cr ON cr.id = l.criado_por
+     LEFT JOIN setores st ON st.id = l.setor_id
      ${onde}
      ORDER BY l.data_evento DESC, l.id DESC${limite}`,
     parametros
