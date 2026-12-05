@@ -199,8 +199,12 @@
 
           <div class="form-grupo">
             <label class="form-label" for="novo-senha">Senha inicial <span class="form-obrigatorio">*</span></label>
-            <input class="form-input" id="novo-senha" type="password" minlength="6" required>
-            <span class="form-ajuda">Mínimo de 6 caracteres. Oriente o usuário a trocar depois.</span>
+            <div class="campo-senha">
+              <input class="form-input" id="novo-senha" type="password" minlength="6" required>
+              <button class="btn btn--contorno btn--pequeno" type="button" id="mostrar-novo-senha">Mostrar</button>
+              <button class="btn btn--contorno btn--pequeno" type="button" id="gerar-novo-senha">Gerar</button>
+            </div>
+            <span class="form-ajuda">Mínimo de 6 caracteres. Use Mostrar/Gerar para visualizar antes de criar.</span>
           </div>
 
           <button class="btn btn--primario" type="submit" id="botao-criar-usuario">Criar usuário</button>

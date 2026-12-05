@@ -67,6 +67,21 @@
     return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
   }
 
+  function gerarSenhaAleatoria(tamanho = 10) {
+    const alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    const bytes = new Uint32Array(tamanho);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < tamanho; i += 1) {
+        bytes[i] = Math.floor(Math.random() * 0xffffffff);
+      }
+    }
+    let senha = '';
+    for (const byte of bytes) senha += alfabeto[byte % alfabeto.length];
+    return senha;
+  }
+
   function tiposPermitidos() {
     if (ehMaster) return [...opcoes.tipos_usuario, ...opcoes.tipos_admin];
     return opcoes.tipos_usuario;
@@ -146,9 +161,49 @@
         if (campo.obrigatorio) input.required = true;
         if (campo.min !== undefined) input.min = campo.min;
         if (campo.max !== undefined) input.max = campo.max;
+        if (campo.somenteLeitura) {
+          input.readOnly = true;
+          input.classList.add('campo-somente-leitura');
+        }
 
         referencias[campo.nome] = input;
-        grupo.appendChild(input);
+
+        if (campo.tipo === 'password') {
+          const linhaSenha = el('div', { classe: 'campo-senha' });
+          linhaSenha.appendChild(input);
+
+          const botaoVer = el('button', {
+            classe: 'btn btn--contorno btn--pequeno',
+            texto: 'Mostrar',
+            attrs: { type: 'button' }
+          });
+          botaoVer.addEventListener('click', () => {
+            const oculta = input.type === 'password';
+            input.type = oculta ? 'text' : 'password';
+            botaoVer.textContent = oculta ? 'Ocultar' : 'Mostrar';
+          });
+          linhaSenha.appendChild(botaoVer);
+
+          if (campo.gerarSenha) {
+            const botaoGerar = el('button', {
+              classe: 'btn btn--contorno btn--pequeno',
+              texto: 'Gerar',
+              attrs: { type: 'button' }
+            });
+            botaoGerar.addEventListener('click', () => {
+              input.value = gerarSenhaAleatoria();
+              input.type = 'text';
+              botaoVer.textContent = 'Ocultar';
+              input.focus();
+            });
+            linhaSenha.appendChild(botaoGerar);
+          }
+
+          grupo.appendChild(linhaSenha);
+        } else {
+          grupo.appendChild(input);
+        }
+
         if (campo.ajuda) {
           grupo.appendChild(el('span', { classe: 'form-ajuda', texto: campo.ajuda }));
         }
@@ -181,7 +236,10 @@
       }
 
       cancelar.addEventListener('click', () => fechar(null));
-      fundo.addEventListener('click', (evento) => {
+      // Só fecha se o ponteiro desceu no fundo. Sem isso, arrastar o mouse
+      // para selecionar o texto de um campo pode gerar um clique no fundo
+      // e fechar o modal inesperadamente.
+      fundo.addEventListener('pointerdown', (evento) => {
         if (evento.target === fundo) fechar(null);
       });
 
@@ -575,6 +633,13 @@
     const ehAdminAlvo = ['ADMIN_RH', 'ADMIN_MASTER'].includes(usuario.tipo_usuario);
     const campos = [
       { nome: 'nome', rotulo: 'Nome completo', valor: usuario.nome, obrigatorio: true },
+      {
+        nome: 'cpf',
+        rotulo: 'CPF (login)',
+        valor: formatarCpf(usuario.cpf || ''),
+        somenteLeitura: true,
+        ajuda: 'O CPF é o login do usuário e não pode ser alterado nesta tela.'
+      },
       { nome: 'telefone', rotulo: 'Telefone', valor: usuario.telefone || '' }
     ];
 
@@ -607,9 +672,12 @@
       },
       {
         nome: 'nova_senha',
-        rotulo: 'Nova senha (opcional)',
+        rotulo: 'Senha',
         tipo: 'password',
-        ajuda: 'Deixe em branco para manter a senha atual.'
+        gerarSenha: true,
+        ajuda:
+          'A senha atual não pode ser exibida (é armazenada criptografada). ' +
+          'Use Mostrar/Gerar para definir e visualizar uma nova; deixe em branco para manter a atual.'
       }
     );
 
@@ -653,6 +721,14 @@
       toast('Usuário atualizado com sucesso.', 'sucesso');
       await recarregarUsuarios();
       await carregarSetores();
+
+      if (valores.nova_senha) {
+        await confirmar(
+          `A nova senha de ${usuario.nome} é: ${valores.nova_senha}. ` +
+            'Anote e entregue ao usuário; ela não será exibida novamente.',
+          { titulo: 'Senha redefinida', textoBotao: 'Entendi' }
+        );
+      }
     } catch (erro) {
       toast(erro.message, 'erro');
       avisar(erro.message);
@@ -692,6 +768,27 @@
       campoTelefone.value = mascararTelefone(campoTelefone.value);
     });
 
+    const campoNovaSenha = document.getElementById('novo-senha');
+    const botaoMostrarSenha = document.getElementById('mostrar-novo-senha');
+    const botaoGerarSenha = document.getElementById('gerar-novo-senha');
+
+    if (campoNovaSenha && botaoMostrarSenha) {
+      botaoMostrarSenha.addEventListener('click', () => {
+        const oculta = campoNovaSenha.type === 'password';
+        campoNovaSenha.type = oculta ? 'text' : 'password';
+        botaoMostrarSenha.textContent = oculta ? 'Ocultar' : 'Mostrar';
+      });
+    }
+
+    if (campoNovaSenha && botaoGerarSenha) {
+      botaoGerarSenha.addEventListener('click', () => {
+        campoNovaSenha.value = gerarSenhaAleatoria();
+        campoNovaSenha.type = 'text';
+        if (botaoMostrarSenha) botaoMostrarSenha.textContent = 'Ocultar';
+        campoNovaSenha.focus();
+      });
+    }
+
     form.addEventListener('submit', async (evento) => {
       evento.preventDefault();
       limparAviso();
@@ -728,6 +825,8 @@
 
         toast('Usuário criado com sucesso.', 'sucesso');
         form.reset();
+        if (campoNovaSenha) campoNovaSenha.type = 'password';
+        if (botaoMostrarSenha) botaoMostrarSenha.textContent = 'Mostrar';
         document.getElementById('form-criar-wrap').hidden = true;
         await recarregarUsuarios();
         await carregarSetores();
@@ -1468,7 +1567,7 @@
       }
 
       fecharBtn.addEventListener('click', fechar);
-      fundo.addEventListener('click', (evento) => {
+      fundo.addEventListener('pointerdown', (evento) => {
         if (evento.target === fundo) fechar();
       });
       document.addEventListener('keydown', aoTeclar);

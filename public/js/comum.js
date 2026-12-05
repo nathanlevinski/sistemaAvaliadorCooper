@@ -274,7 +274,10 @@ function confirmar(mensagem, opcoes = {}) {
 
     cancelar.addEventListener('click', () => fechar(false));
     confirmarBtn.addEventListener('click', () => fechar(true));
-    fundo.addEventListener('click', (evento) => {
+    // Fecha apenas quando o clique realmente COMECA no fundo. Assim,
+    // selecionar texto em um campo e soltar o mouse fora do modal não
+    // fecha a janela por engano.
+    fundo.addEventListener('pointerdown', (evento) => {
       if (evento.target === fundo) fechar(false);
     });
     document.addEventListener('keydown', aoTeclar);
@@ -334,7 +337,9 @@ function solicitarTexto(titulo, rotulo, opcoes = {}) {
     }
 
     cancelar.addEventListener('click', () => fechar(null));
-    fundo.addEventListener('click', (evento) => {
+    // Fecha apenas se o ponteiro desceu sobre o fundo (mesmo motivo do
+    // modal de confirmação: evita fechar ao selecionar texto).
+    fundo.addEventListener('pointerdown', (evento) => {
       if (evento.target === fundo) fechar(null);
     });
     form.addEventListener('submit', (evento) => {

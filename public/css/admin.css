@@ -134,6 +134,27 @@
   min-height: 42px;
 }
 
+.campo-modal .campo-somente-leitura {
+  background-color: #f2f5f2;
+  color: var(--texto-suave);
+  cursor: default;
+}
+
+.campo-senha {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.campo-senha input {
+  flex: 1;
+  min-width: 0;
+}
+
+.campo-senha .btn {
+  white-space: nowrap;
+}
+
 @media (min-width: 640px) {
   .filtros {
     grid-template-columns: 1.4fr 1fr 1fr;
