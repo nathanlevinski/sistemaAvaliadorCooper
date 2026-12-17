@@ -1,6 +1,7 @@
 // Rotas de pontos: motivos, lançamentos, extrato e painel.
 const express = require('express');
 const controller = require('../controllers/pontos.controller');
+const dashboardController = require('../controllers/dashboard.controller');
 const { autenticar } = require('../middlewares/auth.middleware');
 const { exigirAdmin, exigirMaster } = require('../middlewares/permissao.middleware');
 const { asyncHandler } = require('../utils/http');
@@ -24,5 +25,6 @@ router.delete(
 
 router.get('/extrato', asyncHandler(controller.extrato));
 router.get('/painel', asyncHandler(controller.painel));
+router.get('/dashboard', asyncHandler(dashboardController.dashboard));
 
 module.exports = router;

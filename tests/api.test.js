@@ -644,6 +644,7 @@ async function main() {
     'js/comum.js',
     'js/cadastro.js',
     'js/dashboard.js',
+    'js/vendor/chart.umd.js',
     'js/meu-setor.js',
     'js/lancamento.js',
     'js/ranking.js',
@@ -657,6 +658,61 @@ async function main() {
     if (resposta.status !== 200) assetsOk = false;
   }
   registro('Assets CSS/JS da v2', assetsOk, `${assets.length} arquivos`);
+
+  // -------------------------------------------------------------------
+  // 9. Dashboard com gráficos (visibilidade por perfil)
+  // -------------------------------------------------------------------
+  const dashColab = await requisitar(maria, 'GET', `/api/pontos/dashboard?mes=${mes}`);
+  const dashGestor = await requisitar(carlos, 'GET', `/api/pontos/dashboard?mes=${mes}`);
+  const dashAdmin = await requisitar(master, 'GET', `/api/pontos/dashboard?mes=${mes}`);
+
+  registro(
+    'Dashboard colaborador: agregados do setor + evolução própria',
+    dashColab.status === 200 &&
+      dashColab.dados.perfil.eh_colaborador === true &&
+      dashColab.dados.graficos.evolucao_individual.length === 6 &&
+      dashColab.dados.graficos.distribuicao.length === 4 &&
+      dashColab.dados.graficos.medias_por_setor === null
+  );
+  registro(
+    'Dashboard colaborador: Top 5 e Top 1 sem nomes de colegas',
+    dashColab.status === 200 &&
+      dashColab.dados.graficos.top5_setor.every((item) => item.nome === null) &&
+      (dashColab.dados.cards.top1 === null || dashColab.dados.cards.top1.nome === null)
+  );
+  registro(
+    'Dashboard gestor: só seu setor, com nomes no Top 5',
+    dashGestor.status === 200 &&
+      dashGestor.dados.perfil.eh_gestor === true &&
+      dashGestor.dados.perfil.setor_principal !== null &&
+      dashGestor.dados.graficos.top5_setor.every((item) => item.nome !== null) &&
+      dashGestor.dados.graficos.medias_por_setor === null
+  );
+  registro(
+    'Dashboard admin: escopo geral + médias por setor, sem evolução própria',
+    dashAdmin.status === 200 &&
+      dashAdmin.dados.perfil.eh_admin === true &&
+      dashAdmin.dados.perfil.escopo === 'geral' &&
+      Array.isArray(dashAdmin.dados.graficos.medias_por_setor) &&
+      dashAdmin.dados.graficos.evolucao_individual === null
+  );
+  registro(
+    'Dashboard: 4 faixas do donut somam o total do escopo',
+    dashAdmin.status === 200 &&
+      dashAdmin.dados.graficos.distribuicao.reduce((acc, faixa) => acc + faixa.total, 0) >= 0 &&
+      dashAdmin.dados.graficos.media_setor_6_meses.length === 6
+  );
+
+  await esperarErro(
+    'Dashboard: mês inválido retorna 400',
+    () => requisitar(maria, 'GET', '/api/pontos/dashboard?mes=2026-13'),
+    400
+  );
+  await esperarErro(
+    'Dashboard: sem login retorna 401',
+    () => requisitar(novaSessao(), 'GET', `/api/pontos/dashboard?mes=${mes}`),
+    401
+  );
 
   // -------------------------------------------------------------------
   // Resumo

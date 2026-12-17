@@ -62,6 +62,29 @@ function descreverMes(mesAno) {
   return `${NOMES_MES[Number(mes) - 1]}/${ano}`;
 }
 
+/** Últimos N meses terminando em mesAno (ordem cronológica, ex.: gráficos). */
+function mesesAnteriores(mesAno, quantidade = 6) {
+  if (!mesValido(mesAno)) return [];
+  const [ano, mes] = String(mesAno).split('-').map(Number);
+  const meses = [];
+  for (let i = quantidade - 1; i >= 0; i -= 1) {
+    const data = new Date(ano, mes - 1 - i, 1);
+    meses.push(`${data.getFullYear()}-${doisDigitos(data.getMonth() + 1)}`);
+  }
+  return meses;
+}
+
+/** Dias restantes até o fim do mês (0 se o mês já terminou). */
+function diasParaFecharMes(mesAno) {
+  if (!mesValido(mesAno)) return 0;
+  const [ano, mes] = String(mesAno).split('-').map(Number);
+  const fim = new Date(ano, mes, 0); // último dia do mês
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const diff = Math.ceil((fim - hoje) / 86400000);
+  return Math.max(0, diff);
+}
+
 module.exports = {
   agoraISO,
   hojeISO,
@@ -69,5 +92,7 @@ module.exports = {
   mesDeData,
   mesValido,
   dataValida,
-  descreverMes
+  descreverMes,
+  mesesAnteriores,
+  diasParaFecharMes
 };

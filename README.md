@@ -479,6 +479,7 @@ Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly`
 | DELETE | `/api/pontos/lancamentos/:id` | Admin |
 | GET | `/api/pontos/extrato` | Sessão (respeita visibilidade por setor) |
 | GET | `/api/pontos/painel` | Sessão |
+| GET | `/api/pontos/dashboard?mes=AAAA-MM` | Sessão (respeita visibilidade por perfil/setor) |
 
 ### Ranking e fechamento
 

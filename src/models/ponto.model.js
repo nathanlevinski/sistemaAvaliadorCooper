@@ -228,6 +228,31 @@ async function listarLancamentosDoMes(mesAno) {
   return listarLancamentos({ mes: mesAno });
 }
 
+/**
+ * Top motivos de DESCONTO do mês (para o gráfico 4 do dashboard).
+ * Apenas agregados (descrição + contagem) — sem detalhe de colegas.
+ * Se setorId for informado, restringe aos lançamentos daquele setor.
+ */
+async function contarMotivosDesconto(mesAno, setorId = null, limite = 5) {
+  const condicoes = ['l.mes_ano = ?', 'l.pontos < 0'];
+  const parametros = [mesAno];
+  if (setorId) {
+    condicoes.push('l.setor_id = ?');
+    parametros.push(setorId);
+  }
+  return banco.all(
+    `SELECT m.descricao, COUNT(*) AS quantidade,
+            SUM(-l.pontos) AS total_descontado
+     FROM lancamentos_pontos l
+     JOIN motivos_pontos m ON m.id = l.motivo_id
+     WHERE ${condicoes.join(' AND ')}
+     GROUP BY m.id, m.descricao
+     ORDER BY quantidade DESC, total_descontado DESC, m.descricao ASC
+     LIMIT ?`,
+    [...parametros, Number(limite) || 5]
+  );
+}
+
 module.exports = {
   listarMotivos,
   buscarMotivoPorId,
@@ -243,5 +268,6 @@ module.exports = {
   resumoUsuarioMes,
   somarBonusTotal,
   somarBonusGrupo,
-  listarLancamentosDoMes
+  listarLancamentosDoMes,
+  contarMotivosDesconto
 };

@@ -88,8 +88,32 @@
   overflow-y: auto;
 }
 
+/* ---------------------------------------------------------------------
+   Gráficos (Chart.js)
+   --------------------------------------------------------------------- */
+.dashboard-kpi__valor {
+  font-size: 2rem;
+  line-height: 1.1;
+  font-weight: 800;
+  color: var(--verde);
+  margin-top: 0.2rem;
+}
+
+.dashboard-kpi__valor--alerta { color: var(--laranja-escuro); }
+.dashboard-kpi__valor--critico { color: var(--vermelho); }
+
+.grafico-wrap {
+  position: relative;
+  height: 260px;
+  width: 100%;
+}
+
 @media (min-width: 900px) {
   .filtro-mes .form-label {
     display: block;
+  }
+
+  .grafico-wrap {
+    height: 280px;
   }
 }

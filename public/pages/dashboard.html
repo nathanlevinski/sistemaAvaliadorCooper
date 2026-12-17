@@ -75,6 +75,107 @@
       </aside>
     </div>
 
+    <!-- Gráficos (Chart.js local) -->
+    <section id="secao-graficos" aria-labelledby="titulo-graficos">
+      <div class="cabecalho-pagina" style="margin-top:1rem">
+        <div class="cabecalho-pagina__texto">
+          <h2 id="titulo-graficos">Gráficos do setor</h2>
+          <p id="subtitulo-graficos">Carregando indicadores...</p>
+        </div>
+      </div>
+
+      <div class="grid grid--2 grid--4" aria-label="Indicadores principais">
+        <section class="card">
+          <div class="pontuacao__rotulo" id="rotulo-media-setor">Média do setor</div>
+          <div class="dashboard-kpi__valor" id="kpi-media-setor">—</div>
+          <p class="card__subtitulo">Pontos no mês</p>
+        </section>
+        <section class="card">
+          <div class="pontuacao__rotulo">Top 1 do mês</div>
+          <div class="dashboard-kpi__valor" id="kpi-top1">—</div>
+          <p class="card__subtitulo" id="kpi-top1-nome">—</p>
+        </section>
+        <section class="card">
+          <div class="pontuacao__rotulo">Alertas (abaixo de 70)</div>
+          <div class="dashboard-kpi__valor dashboard-kpi__valor--critico" id="kpi-alertas">—</div>
+          <p class="card__subtitulo">Colaboradores abaixo de 70 pts</p>
+        </section>
+        <section class="card">
+          <div class="pontuacao__rotulo">Dias p/ fechar o mês</div>
+          <div class="dashboard-kpi__valor dashboard-kpi__valor--alerta" id="kpi-dias-fechar">—</div>
+          <p class="card__subtitulo" id="kpi-dias-fechar-legenda">—</p>
+        </section>
+      </div>
+
+      <div class="grid grid--2 mt-1">
+        <section class="card" aria-labelledby="titulo-g1">
+          <div class="card__cabecalho">
+            <div>
+              <h3 class="card__titulo" id="titulo-g1">Média do setor — últimos 6 meses</h3>
+              <p class="card__subtitulo">Linha · toque para ver o valor</p>
+            </div>
+          </div>
+          <div class="grafico-wrap"><canvas id="grafico1" aria-label="Média do setor nos últimos 6 meses"></canvas></div>
+        </section>
+
+        <section class="card" aria-labelledby="titulo-g2">
+          <div class="card__cabecalho">
+            <div>
+              <h3 class="card__titulo" id="titulo-g2">Top 5 do setor — mês atual</h3>
+              <p class="card__subtitulo" id="subtitulo-g2">Barras horizontais</p>
+            </div>
+          </div>
+          <div class="grafico-wrap"><canvas id="grafico2" aria-label="Top 5 do setor no mês atual"></canvas></div>
+        </section>
+      </div>
+
+      <div class="grid grid--2 mt-1">
+        <section class="card" aria-labelledby="titulo-g3">
+          <div class="card__cabecalho">
+            <div>
+              <h3 class="card__titulo" id="titulo-g3">Distribuição do setor</h3>
+              <p class="card__subtitulo">110+ Excelente · 90–109 Bom · 70–89 Atenção · &lt;70 Crítico</p>
+            </div>
+          </div>
+          <div class="grafico-wrap"><canvas id="grafico3" aria-label="Distribuição de pontuações do setor"></canvas></div>
+        </section>
+
+        <section class="card" aria-labelledby="titulo-g4">
+          <div class="card__cabecalho">
+            <div>
+              <h3 class="card__titulo" id="titulo-g4">Top 5 motivos de desconto</h3>
+              <p class="card__subtitulo">Barras · mês atual</p>
+            </div>
+          </div>
+          <div class="grafico-wrap"><canvas id="grafico4" aria-label="Top 5 motivos de desconto do mês"></canvas></div>
+        </section>
+      </div>
+
+      <div class="grid grid--2 mt-1">
+        <section class="card" id="card-grafico5" hidden aria-labelledby="titulo-g5">
+          <div class="card__cabecalho">
+            <div>
+              <h3 class="card__titulo" id="titulo-g5">Média por setor no mês</h3>
+              <p class="card__subtitulo">Comparativo entre setores</p>
+            </div>
+            <span class="badge badge--laranja">Admin</span>
+          </div>
+          <div class="grafico-wrap"><canvas id="grafico5" aria-label="Média por setor no mês"></canvas></div>
+        </section>
+
+        <section class="card" id="card-grafico6" hidden aria-labelledby="titulo-g6">
+          <div class="card__cabecalho">
+            <div>
+              <h3 class="card__titulo" id="titulo-g6">Minha evolução mês a mês</h3>
+              <p class="card__subtitulo">Linha individual · ponto destacado = promoção</p>
+            </div>
+            <span class="badge badge--azul">Somente o próprio</span>
+          </div>
+          <div class="grafico-wrap"><canvas id="grafico6" aria-label="Evolução individual mês a mês"></canvas></div>
+        </section>
+      </div>
+    </section>
+
     <div class="grid grid--2-1 mt-1">
       <section class="card" aria-labelledby="titulo-extrato">
         <div class="card__cabecalho">
@@ -106,6 +207,7 @@
   </main>
 
   <script src="../js/comum.js"></script>
+  <script src="../js/vendor/chart.umd.js"></script>
   <script src="../js/dashboard.js"></script>
 </body>
 </html>
