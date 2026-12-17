@@ -18,6 +18,24 @@ Identidade visual: verde escuro `#1A3C2A`, laranja `#F28C28` e branco. Layout mo
 - Histórico permanente por colaborador, promoções, trocas de setor e substituições.
 - Painel administrativo com aprovações, usuários, setores, motivos, auditoria e relatórios CSV.
 - Dois níveis de administração: **Admin Master** e **Admin RH**.
+- **Dashboard com gráficos** (Chart.js local, offline): 4 cards de indicadores e 6 gráficos com dados reais do mês/setor, respeitando a visibilidade por perfil (ver seção 1.1).
+
+### 1.1 Dashboard com gráficos
+
+A tela `public/pages/dashboard.html` exibe, abaixo do painel pessoal, uma seção de gráficos alimentada por `GET /api/pontos/dashboard?mes=AAAA-MM` e renderizada com **Chart.js 4.4.1 servido localmente** em `public/js/vendor/chart.umd.js` (sem CDN, funciona offline na rede interna). Os gráficos são responsivos e mostram o valor ao tocar/passar o mouse.
+
+Cards do topo: **média do setor**, **Top 1 do mês**, **alertas (abaixo de 70)** e **dias para fechar o mês**.
+
+| # | Gráfico | Tipo | Quem vê |
+| --- | --- | --- | --- |
+| 1 | Média do setor, últimos 6 meses | Linha | Admin (geral), Líder/Gerente e Colaborador (seu setor) |
+| 2 | Top 5 do setor no mês atual | Barras horizontais | Admin/Gestor com nomes; **colaborador sem nomes de colegas** |
+| 3 | Distribuição 110+ / 90–109 / 70–89 / <70 | Donut | Admin (geral), demais no seu setor |
+| 4 | Top 5 motivos de desconto do mês | Barras | Somente agregados (sem detalhe de pessoas) |
+| 5 | Média por setor no mês (comparativo) | Barras | **Somente Admin** |
+| 6 | Evolução individual mês a mês, com promoção destacada | Linha | **Somente o próprio** usuário |
+
+> O contexto completo da sessão de desenvolvimento (histórico, decisões e estado atual) está no arquivo `contexto.txt` na raiz do repositório.
 
 ---
 
@@ -304,7 +322,7 @@ Toda ação restrita ao Master responde com a mensagem:
 | --- | --- |
 | `public/pages/login.html` | Login por CPF e senha; redireciona se já houver sessão. |
 | `public/pages/cadastro.html` | Cadastro público com setor obrigatório (select vindo do banco). |
-| `public/pages/dashboard.html` | Painel pessoal: pontos, posições, prêmio, extrato e pódios. |
+| `public/pages/dashboard.html` | Painel pessoal (pontos, posições, prêmio, extrato e pódios) + dashboard com gráficos Chart.js. |
 | `public/pages/meu-setor.html` | Setores visíveis, pessoas vinculadas, líder/gerente e pontos. |
 | `public/pages/lancamento.html` | Wizard de lançamento em 3 toques: pessoa → motivo → confirmar. |
 | `public/pages/ranking.html` | Pódio geral, pódio do meu setor, classificação e pódios por setor. |
@@ -324,6 +342,7 @@ HTML não contém CSS nem JavaScript embutido; os arquivos têm apenas estrutura
 sistemaAvaliadorCooper/
 ├── server.js                     # Entrada do Express (estáticos + API + erros)
 ├── package.json
+├── contexto.txt                  # Resumo da sessão p/ continuar em outro OpenCode
 ├── .env.example
 ├── .gitignore
 ├── database/
@@ -354,7 +373,9 @@ sistemaAvaliadorCooper/
 │   │   ├── ranking.js
 │   │   ├── historico.js
 │   │   ├── admin.js
-│   │   └── fechamento.js
+│   │   ├── fechamento.js
+│   │   └── vendor/
+│   │       └── chart.umd.js      # Chart.js 4.4.1 local (offline)
 │   └── pages/
 │       ├── login.html
 │       ├── cadastro.html
@@ -376,6 +397,7 @@ sistemaAvaliadorCooper/
     │   ├── setores.controller.js
     │   ├── pontos.controller.js
     │   ├── ranking.controller.js
+    │   ├── dashboard.controller.js
     │   ├── fechamento.controller.js
     │   └── admin.controller.js
     ├── db/
@@ -577,7 +599,7 @@ npm start
 npm test
 ```
 
-O script `tests/api.test.js` cobre 54 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura e páginas estáticas.
+O script `tests/api.test.js` cobre 61 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura, dashboard com gráficos (visibilidade por perfil) e páginas estáticas.
 
 > O teste altera os dados locais. Rode `npm run reset` antes de repetir.
 

@@ -1,0 +1,206 @@
+CONTEXTO DA SESSAO - SISTEMA DE AVALIacao COOPERALIANCA
+========================================================
+Arquivo gerado para continuar o trabalho em outra sessao do OpenCode.
+Ultima atualizacao: 2026-12-16
+Repositorio: https://github.com/nathanlevinski/sistemaAvaliadorCooper
+Branch: main
+
+ATENCAO - SEGURANCA / PRIVACIDADE
+---------------------------------
+- Este arquivo NAO contem CPFs reais, senhas reais nem tokens.
+- O banco local (database/cooperalianca.db) NAO esta no Git e NAO deve
+  ser enviado. Ele contem dados reais de uso local alem do seed.
+- Senhas de usuarios sao hashes bcrypt: a senha atual de uma pessoa
+  NAO pode ser exibida/recuperada. So e possivel redefinir (Admin).
+- As senhas citadas neste contexto sao SOMENTE as senhas ficticias
+  do seed de teste, ja publicas no README.
+
+COMO RODAR / ACESSAR
+--------------------
+- Node >= 18.18 (testado no Node 24), npm install, npm start.
+- npm start roda a migracao e sobe em http://localhost:3000
+  (rede local no IP mostrado no console, porta 3000).
+- Login seed: Admin Master CPF 000.000.000-00 / admin123;
+  Admin RH 111.111.111-11 / rh123; demais usuarios do seed com
+  senha teste123 (detalhes e CPFs ficticios no README/seed.sql).
+- Scripts: start, migrate, reset, dev, test (ver package.json).
+
+STACK E ESTRUTURA (NAO recriar do zero)
+---------------------------------------
+- Node + Express + SQLite (better-sqlite3), JWT em cookie httpOnly.
+- server.js na raiz; API em src/ (controllers, models, routes,
+  middlewares, utils, config/database.js como camada unica de banco).
+- Frontend estatico em public/: css/style.css = design system global;
+  uma pagina em public/pages/ com seu CSS/JS proprios em
+  public/css/<pagina>.css e public/js/<pagina>.js.
+- public/js/comum.js = API fetch, sessao/navegacao, formatadores,
+  toast, modais (confirmar/solicitarTexto), podio reutilizavel.
+- Identidade visual: verde #1A3C2A, laranja #F28C28, branco;
+  mobile first, botoes grandes (uso em celular no chao de fabrica).
+
+OBJETIVO DO SISTEMA (v2, modelo por setores)
+-------------------------------------------
+- Avaliacao mensal de colaboradores: comeca com 100 pontos/mes,
+  descontos somam negativamente, bonus positivo com teto de +30/mes,
+  piso 0, maximo teorico 130.
+- Tabelas centrais: usuarios, setores, setor_membros (vinculo ativo
+  com papel GERENTE/LIDER/COLABORADOR), motivos_pontos,
+  lancamentos_pontos, fechamentos_mes, resultados_mes, historico_cargo.
+- REGRA DE OURO (backend, src/utils/hierarquia.js - podeAvaliar):
+  * Avalia somente dentro do MESMO setor (vinculos ativos em
+    setor_membros sao a fonte de verdade; usuarios.setor_id e so
+    exibicao/filtro).
+  * GERENTE avalia LIDER e COLABORADOR do seu setor;
+    LIDER avalia COLABORADOR do seu setor; COLABORADOR nao avalia.
+  * Avaliacao de baixo para cima e proibida.
+  * Usuario comum tem 1 setor ativo por vez; GERENTE pode ter varios.
+  * Admins avaliam qualquer usuario nao-admin (poder operacional).
+- Setor sem LIDER ativo: todos os lancamentos do setor bloqueados.
+  Mensagem oficial: "Setor pausado - sem Lider ativo. Peca ao Admin
+  para atrelar novo Lider."
+- Setor sem GERENTE ativo: bloqueia apenas o que o GERENTE lanca.
+- Cada setor tem no maximo 1 Lider ativo; inativar Lider/Gerente
+  exige substituto (transferencia de vinculos, nunca apaga historico).
+- Fechamento mensal publica resultados (resultados_mes) com premios;
+  reabertura e formal (Admin Master, com motivo). Mes fechado nao
+  aceita lancamentos.
+- Mensagens oficiais importantes:
+  * "Acao restrita ao Admin Master" (rotas Master)
+  * "Voce so pode avaliar pessoas do seu setor: Gerente avalia Lider
+    e Colaborador; Lider avalia Colaborador. Avaliacao de baixo para
+    cima e proibida."
+
+HISTORICO DA SESSAO (cronologico)
+---------------------------------
+1) v2 por setores implementada (schema/seed SQLite + PostgreSQL,
+   backend, frontend, admin de setores/membros/substitutos, ranking
+   por setor, fechamento/reabertura). README reescrito para v2.
+   Suite tests/api.test.js chegou a 54 verificacoes, 0 falhas,
+   em seed novo. Commit b39373c.
+2) Correcoes no painel Admin:
+   - Bug: clicar/selecionar campo nos modais de edicao fechava o modal.
+     Correcao: o fundo (backdrop) so fecha no pointerdown iniciado
+     sobre o proprio fundo (public/js/admin.js e comum.js).
+   - CPF do usuario passou a ser visivel (somente leitura, pois e o
+     login) no modal de edicao.
+   - Senha: botoes Mostrar/Ocultar, Gerar nova senha aleatoria e a
+     nova senha mostrada uma vez apos salvar; tambem no formulario
+     "Novo usuario". Commit 828d557.
+3) DELTA - DASHBOARD COM GRAFICOS (pedido repetido apos erro de cota
+   da ferramenta anterior do usuario):
+   - Primeiro foi criado um mock standalone public/dashboard.html
+     (Chart.js via CDN, dados ficticios) apenas como prototipo.
+   - Depois o usuario aprovou implementar no projeto real.
+   - Implementacao real feita na sessao atual (detalhes abaixo) e o
+     mock public/dashboard.html foi REMOVIDO.
+4) Commit 355a12d publicado: integracao real dos graficos.
+5) Pedido atual (2026-12-16): subir nova versao no Git, criar este
+   contexto.txt e atualizar o README. Sendo feito neste commit.
+
+DELTA GRAFICOS - IMPLEMENTACAO ATUAL (commit 355a12d)
+-----------------------------------------------------
+Decisao: Chart.js 4.4.1 LOCAL em public/js/vendor/chart.umd.js
+(205.399 bytes), servido pelo Express - funciona offline na rede
+interna, sem CDN e sem custo. Nao usar lib pesada alem dessa.
+- Backend: GET /api/pontos/dashboard?mes=AAAA-MM
+  Arquivo: src/controllers/dashboard.controller.js
+  Rota registrada em src/routes/pontos.routes.js (autenticada).
+  Reusa rankingController.montarRankingDoMes (respeita mes fechado
+  x aberto) para o mes e para os 5 meses anteriores (total 6).
+  Auxiliares: src/utils/datas.js ganhou mesesAnteriores() e
+  diasParaFecharMes(); src/models/ponto.model.js ganhou
+  contarMotivosDesconto(mes, setorId|null, limite=5).
+- Cards do topo: media do setor (ou media geral p/ Admin), Top 1 do
+  mes, qtd alertas abaixo de 70, dias para fechar o mes.
+- Graficos:
+  1 Linha - media do setor, ultimos 6 meses.
+  2 Barras horizontais - Top 5 do setor no mes atual.
+  3 Donut - 110+ Excelente, 90-109 Bom, 70-89 Atencao, <70 Critico.
+  4 Barras - Top 5 motivos de desconto do mes (so agregados).
+  5 Barras - media por setor no mes (somente Admin).
+  6 Linha - evolucao individual mes a mes + marcacao de promocoes
+    (historico_cargo: tipo_novo com nivel maior que tipo_antigo;
+    ponto laranja maior e texto no tooltip "Promocao para ...").
+- Visibilidade (aplicada no BACKEND, nao so na tela):
+  * Admin: escopo geral, medias_por_setor preenchidas,
+    evolucao_individual = null, Top 5 com nomes (geral).
+  * GERENTE/LIDER (por tipo ou por papel no vinculo): so o setor
+    principal, Top 5 com nomes, medias_por_setor = null.
+  * COLABORADOR: so agregados do seu setor; Top 5 e Top 1 vem com
+    nome = null (rotulos "1o do setor"...), nunca detalhe de colega;
+    evolucao_individual apenas do proprio usuario.
+  * Campo perfil na resposta: eh_admin, eh_gestor, eh_colaborador,
+    escopo (geral|setor), setor_principal {id,nome},
+    pode_ver_nomes_top5, pode_ver_medias_por_setor,
+    pode_ver_evolucao_individual.
+- Frontend: secao de graficos dentro de public/pages/dashboard.html
+  (preservados pontos/podium/extrato existentes), scripts
+  ../js/vendor/chart.umd.js + dashboard.js; crescimento de
+  public/js/dashboard.js (renderizarGraficos, destruir instancias ao
+  trocar o mes, Promise.allSettled painel+dashboard para uma falha
+  nao derrubar a outra) e classes .dashboard-kpi__valor e
+  .grafico-wrap em public/css/dashboard.css. Graficos responsivos
+  (responsive:true, maintainAspectRatio:false), toque mostra valor.
+- Testes: 7 verificacoes novas em tests/api.test.js (perfil
+  colaborador sem nomes, gestor com nomes so do setor, admin geral,
+  donut, mes invalido 400, sem login 401, asset vendor na lista).
+  Total esperado da suite: 61 verificacoes (54 + 7).
+  IMPORTANTE: a suite completa NAO foi rodada apos o delta para nao
+  resetar/mutar o banco local real. Para rodar: npm run reset,
+  npm start, npm test (em banco de teste/seed novo).
+- Verificacao feita ao vivo (porta 3001 temporaria, somente logins
+  seed + GETs, sem mutacao): colaborador Fomento media 98,8 e Top 5
+  sem nomes; lider Fomento Top 5 com nomes; master escopo geral com
+  medias por setor; pagina e vendor HTTP 200; servidor principal
+  reiniciado na porta 3000 com o codigo novo.
+
+ESTADO ATUAL / COMMITS
+----------------------
+- main sincronizada com origin/main ate o commit 355a12d
+  (feat(dashboard): graficos com Chart.js local e visibilidade por perfil).
+- 828d557 fix(admin): evita fechar modal ao selecionar campo...
+- b39373c feat: migra avaliacao para modelo por setores (v2).
+- Este contexto.txt + atualizacao do README sao o proximo envio.
+- Servidor local: npm start na porta 3000 (se cair ao reiniciar o
+  ambiente, verificar a porta e rodar npm start de novo).
+- .env, node_modules/ e database/*.db sao ignorados pelo Git.
+
+ARQUIVOS RELEVANTES
+-------------------
+- server.js - entrada Express, estaticos, API, erros.
+- src/controllers/dashboard.controller.js - endpoint dos graficos.
+- src/controllers/ranking.controller.js - montarRankingDoMes/
+  montarMeuSetor reutilizados pelo dashboard.
+- src/controllers/pontos.controller.js - painel pessoal/extrato.
+- src/controllers/setores.controller.js - CRUD de setores/membros.
+- src/controllers/usuarios.controller.js - aprovacoes, troca de
+  tipo/setor, inativacao com substituicao, historico de cargo.
+- src/utils/hierarquia.js - podeAvaliar, travas e visibilidade.
+- src/utils/datas.js - mesesAnteriores, diasParaFecharMes, etc.
+- src/models/ponto.model.js - somarPorUsuario, contarMotivosDesconto.
+- public/pages/dashboard.html + public/js/dashboard.js +
+  public/css/dashboard.css - dashboard funcional com graficos.
+- public/js/vendor/chart.umd.js - Chart.js 4.4.1 local.
+- public/js/admin.js + public/js/comum.js - modais (backdrop fix),
+  CPF visivel e fluxo de senha no admin.
+- tests/api.test.js - suite de fumaca (requer seed novo).
+- README.md - documentacao completa (telas, API, regras, PostgreSQL).
+
+BACKUP / CUIDADOS COM O BANCO LOCAL
+-----------------------------------
+- O banco local contem usuarios reais de teste alem do seed
+  (nomes omitidos aqui por privacidade).
+- NUNCA rodar "npm run reset" sem aprovacao explicita do usuario:
+  apaga os dados locais e volta ao seed ficticio.
+- "npm test" tambem muta dados e pressupoe seed recem-resetado.
+- Para backup manual (NAO versionar): copiar
+  database/cooperalianca.db para nome com data/hora ou executar o
+  comando .backup do sqlite3 sobre o arquivo.
+
+PROXIMOS PASSOS SUGERIDOS
+-------------------------
+- (Opcional) Rodar a suite completa com seed novo (61 verificacoes)
+  em ambiente de teste e confirmar 0 falhas.
+- Se o usuario pedir backup local do .db antes de qualquer reset.
+- Novas demandas devem seguir o padrao: backend valida a regra
+  (nunca so o frontend) e visibilidade por setor/perfil.
