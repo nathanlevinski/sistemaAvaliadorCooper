@@ -234,6 +234,16 @@ async function migrarParaV3() {
            AND NOT EXISTS (SELECT 1 FROM setor_membros sm WHERE sm.setor_id = u.setor_id AND sm.usuario_id = u.id)`
       );
     }
+    // Limpeza v3.1: um só vínculo ativo por usuário (o mais recente).
+    await run(
+      `UPDATE setor_membros SET ativo = 0, data_fim = CURRENT_DATE::text
+       WHERE ativo = 1 AND EXISTS (
+         SELECT 1 FROM setor_membros o
+         WHERE o.usuario_id = setor_membros.usuario_id AND o.ativo = 1
+           AND (o.data_inicio > setor_membros.data_inicio
+                OR (o.data_inicio = setor_membros.data_inicio AND o.id > setor_membros.id))
+       )`
+    );
     await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_setor_membros_unico ON setor_membros (setor_id, usuario_id)');
     if (tinhaSetorUsuario) await run('ALTER TABLE usuarios DROP COLUMN IF EXISTS setor_id');
     if (tinhaCargoUsuario) await run('ALTER TABLE usuarios DROP COLUMN IF EXISTS cargo');
@@ -288,6 +298,21 @@ async function migrarParaV3() {
   );
   await run(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_setor_membros_unico ON setor_membros (setor_id, usuario_id)'
+  );
+
+  // Limpeza v3.1: um só vínculo ativo por usuário (o mais recente por
+  // data_inicio/id); os demais são encerrados, histórico preservado.
+  const { hojeISO: hojeMigracao } = require('../utils/datas');
+  await run(
+    `UPDATE setor_membros
+     SET ativo = 0, data_fim = ?
+     WHERE ativo = 1 AND EXISTS (
+       SELECT 1 FROM setor_membros o
+       WHERE o.usuario_id = setor_membros.usuario_id AND o.ativo = 1
+         AND (o.data_inicio > setor_membros.data_inicio
+              OR (o.data_inicio = setor_membros.data_inicio AND o.id > setor_membros.id))
+     )`,
+    [hojeMigracao()]
   );
 
   await run('DROP INDEX IF EXISTS idx_usuarios_setor');

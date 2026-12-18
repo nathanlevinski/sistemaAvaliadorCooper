@@ -241,7 +241,7 @@ O login aceita CPF com ou sem máscara; internamente é armazenado apenas com os
 - **LIDER** avalia **COLABORADOR** do seu setor.
 - **COLABORADOR** não avalia ninguém. Nunca há avaliação de baixo para cima.
 - **Modelo v3 (usuário × setor):** `usuarios` não tem mais `setor_id` nem `cargo` — só nome, CPF, telefone, admissão, tipo e senha. Setor, **cargo** e papel vivem no vínculo `setor_membros` (`id, setor_id, usuario_id, cargo, papel_no_setor, ativo`, com `UNIQUE(setor_id, usuario_id)`).
-- Um usuário pode ter vínculos em **vários setores**: ao adicionar alguém que já está em outro setor, o Admin é avisado (`Já está no setor {nome}. Adicionar mesmo assim?`) e só prossegue confirmando; já estar **neste** setor é bloqueado. A busca de membros é por autocomplete de nome/CPF (`GET /api/usuarios/busca?q=`), com cargo + papel informados no vínculo.
+- **Um só vínculo ativo por usuário (mover, não duplicar):** ao adicionar alguém que já está em outro setor, o Admin é avisado (`Já está no setor {nome}. Adicionar mesmo assim?`); ao confirmar, os vínculos anteriores são encerrados e fica só o novo setor. Já estar **neste** setor é bloqueado. A busca de membros é por autocomplete de nome/CPF (`GET /api/usuarios/busca?q=`), com cargo + papel informados no vínculo. Na migração, duplicados antigos são limpos mantendo só o vínculo mais recente por usuário.
 - Na lista de membros é possível **editar cargo/papel do vínculo a qualquer momento** e **remover só o vínculo** (a pessoa continua existindo). A regra de **1 Líder ativo por setor** continua valendo na inclusão e na edição.
 - A avaliação usa o **papel atual** em `setor_membros`, somente no mesmo setor. O `tipo_usuario` é recalculado pelos papéis dos vínculos (GERENTE > LIDER > COLABORADOR) a cada mudança de vínculo.
 - A validação é sempre refeita no backend por `podeAvaliar(avaliadorId, avaliadoId)` em `src/utils/hierarquia.js`. O frontend apenas esconde opções; ele não é a fonte de verdade.
@@ -604,7 +604,7 @@ npm start
 npm test
 ```
 
-O script `tests/api.test.js` cobre 71 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura, dashboard com gráficos (visibilidade por perfil), vínculos v3 (busca, duplicado, outro setor com confirmação, editar papel/cargo, papel atual na avaliação, remover só o vínculo) e páginas estáticas.
+O script `tests/api.test.js` cobre 73 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura, dashboard com gráficos (visibilidade por perfil), vínculos v3 (busca, duplicado, outro setor com confirmação, editar papel/cargo, papel atual na avaliação, remover só o vínculo) e páginas estáticas.
 
 > O teste altera os dados locais. Rode `npm run reset` antes de repetir.
 

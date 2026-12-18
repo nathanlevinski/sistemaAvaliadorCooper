@@ -499,16 +499,19 @@
       celulaTipo.appendChild(badge(rotuloTipo(usuario.tipo_usuario), classeTipo(usuario.tipo_usuario)));
       linha.appendChild(celulaTipo);
 
+      // Só o vínculo ATIVO (principal derivado no backend):
+      // sem setor, mostra "—" e nunca concatena setores antigos.
+      const nomeSetor = usuario.setor || '—';
       linha.appendChild(
-        celula(
-          usuario.vinculos && usuario.vinculos.length > 0
-            ? usuario.vinculos.map((vinculo) => vinculo.setor_nome).join(', ')
-            : usuario.setor || '—'
-        )
+        el('td', {
+          classe: 'coluna-setor',
+          texto: nomeSetor,
+          attrs: { title: nomeSetor }
+        })
       );
 
       const celulaPapel = el('td');
-      if (usuario.papel_no_setor) {
+      if (usuario.setor && usuario.papel_no_setor) {
         celulaPapel.appendChild(
           badge(
             rotuloPapelSetor(usuario.papel_no_setor),

@@ -247,6 +247,27 @@ Pedido: usuario sem Setor/Cargo; setor/cargo/papel moram no vinculo.
 - Servidor deixado PAUSADO (portas 3000/3001 livres), como pedido
   antes. Para religar: npm start.
 
+CORRECAO v3.1 - VINCULO SETOR (2026-12-17)
+------------------------------------------
+- CONFIRMAR = MOVER: ao adicionar membro ja em outro setor e
+  confirmar o aviso, os vinculos anteriores sao ENCERRADOS
+  (ativo=0, data_fim) e so o novo setor fica ativo. Regra aplicada
+  em setorModel.ativarMembro (vale p/ inclusao confirmada,
+  reativacao e transferencia a substituto).
+- Painel Admin > Usuarios: colunas Setor/Papel usam SOMENTE o
+  vinculo ativo principal (derivado no backend); sem setor mostra
+  "-" e nada e concatenado de setores antigos.
+- Layout da tabela de usuarios: table-layout fixed com larguras por
+  coluna e .coluna-setor com ellipsis (trunca texto longo, com
+  title completo) para Setor nunca invadir Papel no setor.
+- Limpeza de duplicados na migracao (database.js, toda inicializacao
+  e idempotente): por usuario fica so o vinculo ativo mais recente
+  (data_inicio DESC, id DESC); os demais sao encerrados. Aplicada
+  no banco real: de 11 ativos p/ 10, usuario com 2 vinculos ficou
+  so com o mais recente (backup pre-limpeza em temp, fora do Git).
+- Testes: suite em banco novo temporario 73 verificacoes, 0 falhas
+  (2 novas: confirmar e mover; sem setor na lista apos mover+remover).
+
 PROXIMOS PASSOS SUGERIDOS
 -------------------------
 - Se o usuario pedir backup local do .db antes de qualquer reset.

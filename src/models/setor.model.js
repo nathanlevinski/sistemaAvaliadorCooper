@@ -185,8 +185,11 @@ async function recalcularSetorPrincipal(usuarioId) {
 
 /**
  * Cria/reativa o vínculo do par (setor, usuário) com cargo e papel.
- * NÃO encerra vínculos em outros setores: a confirmação de "já está
- * em outro setor" é responsabilidade do controller (Admin).
+ * MOVER, não duplicar: vínculos ativos em outros setores são
+ * encerrados (ativo=0, data_fim) — vale para qualquer ativação
+ * (inclusão confirmada, reativação e transferência para substituto).
+ * A confirmação de "já está em outro setor" continua sendo do
+ * controller (Admin) antes de chamar esta função.
  */
 async function ativarMembro(dados) {
   const setorId = Number(dados.setorId);
@@ -196,6 +199,13 @@ async function ativarMembro(dados) {
   if (!setorId || !usuarioId || !papelValido(papel)) {
     throw new Error('Vínculo setorial inválido.');
   }
+
+  await banco.run(
+    `UPDATE setor_membros
+     SET ativo = 0, data_fim = ?
+     WHERE usuario_id = ? AND ativo = 1 AND setor_id <> ?`,
+    [hojeISO(), usuarioId, setorId]
+  );
 
   const existente = await vinculoDoPar(setorId, usuarioId);
   if (existente) {

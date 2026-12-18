@@ -810,6 +810,22 @@ async function main() {
     mensagem(outroSetorConfirmado.dados)
   );
 
+  const mariaMudou = await requisitar(master, 'GET', '/api/usuarios/6');
+  const listaUsuariosAposMover = await requisitar(master, 'GET', '/api/usuarios');
+  const mariaNaLista = (listaUsuariosAposMover.dados.usuarios || []).find(
+    (usuario) => Number(usuario.id) === 6
+  );
+  registro(
+    'Confirmar é mover: só o novo setor segue ativo',
+    mariaMudou.status === 200 &&
+      (mariaMudou.dados.usuario.vinculos || []).length === 1 &&
+      Number(mariaMudou.dados.usuario.vinculos[0].setor_id) === 2 &&
+      mariaNaLista &&
+      mariaNaLista.setor === 'Desossa' &&
+      mariaNaLista.papel_no_setor === 'COLABORADOR',
+    mariaNaLista ? `setor=${mariaNaLista.setor} papel=${mariaNaLista.papel_no_setor}` : 'não encontrada'
+  );
+
   const edicaoVinculo = await requisitar(master, 'PUT', '/api/setores/2/membros/6', {
     cargo: 'Operadora de Desossa',
     papel_no_setor: 'LIDER'
@@ -847,6 +863,10 @@ async function main() {
   const remocaoVinculo = await requisitar(master, 'DELETE', '/api/setores/2/membros/6');
   const mariaDepois = await requisitar(master, 'GET', '/api/usuarios/6');
   const setorDesossaDepois = await requisitar(master, 'GET', '/api/setores/2');
+  const listaFinalUsuarios = await requisitar(master, 'GET', '/api/usuarios');
+  const mariaFinalNaLista = (listaFinalUsuarios.dados.usuarios || []).find(
+    (usuario) => Number(usuario.id) === 6
+  );
   registro(
     'Remover membro encerra apenas o vinculo (usuario continua existindo)',
     remocaoVinculo.status === 200 &&
@@ -858,6 +878,14 @@ async function main() {
         (membro) => Number(membro.id) === 6
       ),
     mensagem(remocaoVinculo.dados)
+  );
+  registro(
+    'Sem setor apos mover+remover: lista mostra setor/papel vazios',
+    mariaFinalNaLista &&
+      !mariaFinalNaLista.setor &&
+      !mariaFinalNaLista.papel_no_setor &&
+      (mariaFinalNaLista.vinculos || []).length === 0,
+    mariaFinalNaLista ? `setor=${mariaFinalNaLista.setor || '—'}` : 'não encontrada'
   );
 
   // -------------------------------------------------------------------

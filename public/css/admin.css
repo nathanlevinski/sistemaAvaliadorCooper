@@ -49,6 +49,35 @@
   min-width: 680px;
 }
 
+/* Usuários: layout fixo para a coluna Setor nunca invadir Papel */
+#tabela-usuarios .tabela {
+  table-layout: fixed;
+}
+
+#tabela-usuarios .tabela th:nth-child(1),
+#tabela-usuarios .tabela td:nth-child(1) { width: 24%; }
+
+#tabela-usuarios .tabela th:nth-child(2),
+#tabela-usuarios .tabela td:nth-child(2) { width: 14%; }
+
+#tabela-usuarios .tabela th:nth-child(3),
+#tabela-usuarios .tabela td:nth-child(3) { width: 20%; }
+
+#tabela-usuarios .tabela th:nth-child(4),
+#tabela-usuarios .tabela td:nth-child(4) { width: 16%; }
+
+#tabela-usuarios .tabela th:nth-child(5),
+#tabela-usuarios .tabela td:nth-child(5) { width: 12%; }
+
+#tabela-usuarios .tabela th:nth-child(6),
+#tabela-usuarios .tabela td:nth-child(6) { width: 14%; }
+
+#tabela-usuarios .coluna-setor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .acoes-tabela {
   display: flex;
   flex-wrap: wrap;
