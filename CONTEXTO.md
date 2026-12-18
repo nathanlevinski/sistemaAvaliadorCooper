@@ -46,6 +46,7 @@ npm start        # roda a migração e sobe em http://localhost:3000
 ## Última alteração — release 1.1.0 (2026-12-17)
 
 - Publicada a **v1.1.0** (`feat: separar cadastro usuário do setor v1.1.0`, tag `v1.1.0`): consolida a refatoração Usuário × Setor (v3 + correção v3.1) numa versão marcada no Git. Detalhes em `CHANGELOG.md`.
+- Correção pós-release (não lançada): busca de membros normalizada (sem acento/caixa, CPF por dígitos), sem limite e sem filtro de tipo/papel/setor — só ativos; dropdown vertical com guarda de respostas fora de ordem.
 
 ### Correção v3.1 (commit `6005a6f`)
 

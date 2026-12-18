@@ -604,7 +604,7 @@ npm start
 npm test
 ```
 
-O script `tests/api.test.js` cobre 73 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura, dashboard com gráficos (visibilidade por perfil), vínculos v3 (busca, duplicado, outro setor com confirmação, editar papel/cargo, papel atual na avaliação, remover só o vínculo) e páginas estáticas.
+O script `tests/api.test.js` cobre 80 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura, dashboard com gráficos (visibilidade por perfil), vínculos v3 (busca, duplicado, outro setor com confirmação, editar papel/cargo, papel atual na avaliação, remover só o vínculo) e páginas estáticas.
 
 > O teste altera os dados locais. Rode `npm run reset` antes de repetir.
 

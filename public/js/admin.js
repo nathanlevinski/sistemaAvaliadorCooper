@@ -1479,10 +1479,11 @@
       const formAdd = el('form', { classe: 'modal__formulario' });
       formAdd.appendChild(el('h4', { texto: 'Adicionar membro' }));
 
-      // Busca (autocomplete): nome ou CPF entre todos os aprovados
-      // não-admin, qualquer papel/vínculo atual.
+      // Busca (autocomplete): nome ou CPF entre TODOS os ativos,
+      // sem filtrar por tipo/papel/setor (só o servidor filtra).
       let usuarioSelecionadoId = null;
       let timerBuscaMembro = null;
+      let sequenciaBuscaMembro = 0;
       const grupoUsuario = el('div', { classe: 'campo-modal' });
       grupoUsuario.appendChild(
         el('label', { texto: 'Buscar usuário (nome ou CPF)', attrs: { for: 'membro-busca' } })
@@ -1498,7 +1499,7 @@
       });
       grupoUsuario.appendChild(campoBusca);
 
-      const listaBusca = el('div', { classe: 'acoes' });
+      const listaBusca = el('div', { classe: 'busca-resultados' });
       grupoUsuario.appendChild(listaBusca);
 
       const selecionadoInfo = el('span', {
@@ -1510,6 +1511,8 @@
 
       function selecionarUsuarioBusca(usuario) {
         usuarioSelecionadoId = usuario.id;
+        sequenciaBuscaMembro += 1;
+        clearTimeout(timerBuscaMembro);
         campoBusca.value = usuario.nome;
         limpar(listaBusca);
         const setoresAtuais = (usuario.vinculos || [])
@@ -1522,41 +1525,44 @@
       }
 
       campoBusca.addEventListener('input', () => {
+        // Trocar o texto limpa a seleção: só vale o usuário clicado.
         usuarioSelecionadoId = null;
         selecionadoInfo.textContent = 'Nenhum usuário selecionado.';
         const termo = campoBusca.value.trim();
         clearTimeout(timerBuscaMembro);
+        sequenciaBuscaMembro += 1;
         if (termo.length < 2) {
+          // Campo vazio/curto: não lista ninguém.
           limpar(listaBusca);
           return;
         }
+        const minhaSequencia = sequenciaBuscaMembro;
         timerBuscaMembro = setTimeout(async () => {
           try {
             const dados = await API.get(`/usuarios/busca?q=${encodeURIComponent(termo)}`);
+            // Ignora respostas antigas que chegam fora de ordem.
+            if (minhaSequencia !== sequenciaBuscaMembro) return;
             limpar(listaBusca);
             if (!dados.usuarios || dados.usuarios.length === 0) {
               listaBusca.appendChild(
-                el('span', { classe: 'form-ajuda', texto: 'Nenhum usuário encontrado.' })
+                el('span', { classe: 'busca-resultados__vazio', texto: 'Nenhum usuário encontrado' })
               );
               return;
             }
             for (const usuario of dados.usuarios) {
-              const setoresAtuais = (usuario.vinculos || [])
-                .map((vinculo) => vinculo.setor_nome)
-                .join(', ');
+              const vinculoAtual = (usuario.vinculos || [])[0];
+              const setorAtual = vinculoAtual ? vinculoAtual.setor_nome : 'sem setor';
               listaBusca.appendChild(
                 el('button', {
-                  classe: 'btn btn--contorno btn--pequeno',
-                  texto:
-                    `${usuario.nome} — ${formatarCpf(usuario.cpf)}` +
-                    (setoresAtuais ? ` · ${setoresAtuais}` : ' · sem setor'),
+                  classe: 'busca-resultado-item',
+                  texto: `${usuario.nome} — ${formatarCpf(usuario.cpf)} — ${setorAtual}`,
                   attrs: { type: 'button' },
                   aoClicar: () => selecionarUsuarioBusca(usuario)
                 })
               );
             }
           } catch (erro) {
-            toast(erro.message, 'erro');
+            if (minhaSequencia === sequenciaBuscaMembro) toast(erro.message, 'erro');
           }
         }, 300);
       });

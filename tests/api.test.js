@@ -889,6 +889,56 @@ async function main() {
   );
 
   // -------------------------------------------------------------------
+  // 11. Busca de membros: normalização, sem limite, sem filtro de tipo
+  // -------------------------------------------------------------------
+  async function buscarIds(termo) {
+    const resposta = await requisitar(
+      master,
+      'GET',
+      `/api/usuarios/busca?q=${encodeURIComponent(termo)}`
+    );
+    return {
+      status: resposta.status,
+      ids: (resposta.dados.usuarios || []).map((usuario) => Number(usuario.id))
+    };
+  }
+
+  for (const termo of ['ana', 'ribeiro', 'ANA RIBEIR', '111.111']) {
+    const resultado = await buscarIds(termo);
+    registro(
+      `Busca "${termo}" encontra Ana Ribeiro (id 2)`,
+      resultado.status === 200 && resultado.ids.includes(2),
+      `ids: ${resultado.ids.join(',')}`
+    );
+  }
+
+  const buscaJoaoSemAcento = await buscarIds('joao');
+  registro(
+    'Busca sem acento encontra João Pereira',
+    buscaJoaoSemAcento.ids.includes(5),
+    `ids: ${buscaJoaoSemAcento.ids.join(',')}`
+  );
+
+  const buscaSemResultado = await buscarIds('zzzz');
+  registro(
+    'Busca sem correspondência retorna lista vazia',
+    buscaSemResultado.status === 200 && buscaSemResultado.ids.length === 0
+  );
+
+  const listaTodosAtivos = await requisitar(master, 'GET', '/api/usuarios');
+  const totalAtivos = (listaTodosAtivos.dados.usuarios || []).filter(
+    (usuario) => usuario.status === 'APROVADO'
+  ).length;
+  const buscaTodos = await buscarIds('');
+  registro(
+    'Busca vazia retorna todos os ativos, sem limite e sem filtro de tipo',
+    buscaTodos.ids.length === totalAtivos &&
+      buscaTodos.ids.includes(1) &&
+      buscaTodos.ids.includes(2),
+    `ativos=${totalAtivos} retorno=${buscaTodos.ids.length}`
+  );
+
+  // -------------------------------------------------------------------
   // Resumo
   // -------------------------------------------------------------------
   console.log('');

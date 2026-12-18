@@ -180,6 +180,45 @@
   min-width: 0;
 }
 
+/* Dropdown vertical da busca de membros */
+.busca-resultados {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.busca-resultados:empty {
+  display: none;
+}
+
+.busca-resultado-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.9rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background-color: var(--branco);
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.busca-resultado-item:hover,
+.busca-resultado-item:focus-visible {
+  background-color: var(--verde-claro);
+}
+
+.busca-resultados__vazio {
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+  padding: 0.35rem 0.1rem;
+}
+
 .campo-senha .btn {
   white-space: nowrap;
 }

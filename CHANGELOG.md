@@ -3,6 +3,13 @@
 Todas as mudanças relevantes deste projeto são registradas aqui.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [Não lançado]
+
+### Corrigido
+
+- Busca "Adicionar membro": retorna **todos** os usuários ativos que casam por nome **ou** CPF parcial, sem limite e sem filtrar por tipo/papel/setor. Comparação normalizada (minúsculo, sem acento; CPF só números) — `ana`, `ribeiro`, `ANA RIBEIR` e CPF parcial encontram a Ana Ribeiro.
+- Dropdown da busca: vertical, somente com resultados (nome — CPF — setor atual), debounce de 300ms a partir de 2 caracteres, `Nenhum usuário encontrado` sem resultados, campo vazio não lista ninguém e respostas fora de ordem são ignoradas.
+
 ## [1.1.0] - 2026-12-17
 
 Refatoração **Usuário × Setor**: o cadastro do usuário foi separado do vínculo com o setor (v3) e o vínculo passou a ser único e móvel (v3.1).

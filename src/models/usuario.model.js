@@ -176,32 +176,45 @@ async function listarPendentes() {
   );
 }
 
+/** Normaliza para busca: minúsculo, sem acentos, espaços colapsados. */
+function normalizarTextoBusca(valor) {
+  return String(valor || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
 /**
- * Busca de usuários APROVADOS não-admin por nome ou CPF (autocomplete
- * de "Adicionar membro"). Retorna todos os papéis/vínculos possíveis;
- * quem decide duplicidade/outro setor é o controller de setores.
+ * Busca de usuários ATIVOS por nome OU CPF (autocomplete de
+ * "Adicionar membro"). Sem filtro por tipo/papel/setor e sem limite:
+ * retorna TODOS os ativos que casam com o trecho, comparando com
+ * normalização (minúsculo, sem acento no nome; só dígitos no CPF).
+ * Quem decide duplicidade/outro setor/administrador é o controller
+ * de setores ao adicionar.
  */
-async function buscarAtivos(termo, limite = 10) {
-  const textoBusca = String(termo || '').trim();
-  const digitos = textoBusca.replace(/\D/g, '');
-  const condicoes = [
-    "u.status = 'APROVADO'",
-    "u.tipo_usuario NOT IN ('ADMIN_RH', 'ADMIN_MASTER')"
-  ];
-  const parametros = [];
-  if (textoBusca) {
-    condicoes.push('(u.nome LIKE ? OR u.cpf LIKE ?)');
-    parametros.push(`%${textoBusca}%`, `%${digitos}%`);
-  }
-  parametros.push(Number(limite) || 10);
-  return banco.all(
+async function buscarAtivos(termo) {
+  const termoNome = normalizarTextoBusca(termo);
+  const termoDigitos = String(termo || '').replace(/\D/g, '');
+
+  const todos = await banco.all(
     `SELECT u.id, u.nome, u.cpf, u.telefone, u.tipo_usuario, u.data_admissao
      FROM usuarios u
-     WHERE ${condicoes.join(' AND ')}
-     ORDER BY u.nome ASC
-     LIMIT ?`,
-    parametros
+     WHERE u.status = 'APROVADO'
+     ORDER BY u.nome ASC`
   );
+
+  if (!termoNome && !termoDigitos) return todos;
+
+  return todos.filter((usuario) => {
+    const nomeNormalizado = normalizarTextoBusca(usuario.nome);
+    const cpfDigitos = String(usuario.cpf || '').replace(/\D/g, '');
+    return (
+      (termoNome && nomeNormalizado.includes(termoNome)) ||
+      (termoDigitos && cpfDigitos.includes(termoDigitos))
+    );
+  });
 }
 
 /** Atualiza apenas campos do cadastro (nunca senha/tipo/setor/cargo). */
@@ -298,6 +311,7 @@ module.exports = {
   listarArvore,
   listarPendentes,
   buscarAtivos,
+  normalizarTextoBusca,
   atualizar,
   atualizarTipo,
   atualizarStatus,

@@ -152,11 +152,12 @@ async function listar(req, res) {
 
 // ---------------------------------------------------------------------
 // GET /api/usuarios/busca?q=  (admin - autocomplete de membros)
-// Todos os aprovados não-admin por nome/CPF, qualquer papel/vínculo.
+// TODOS os ativos que casam nome OU CPF (parcial, sem acento/caixa),
+// sem filtrar por tipo/papel/setor e sem limite.
 // ---------------------------------------------------------------------
 async function buscar(req, res) {
   const termo = texto(req.query.q) || '';
-  const encontrados = await usuarioModel.buscarAtivos(termo, 10);
+  const encontrados = await usuarioModel.buscarAtivos(termo);
 
   const usuarios = [];
   for (const usuario of encontrados) {
