@@ -357,12 +357,18 @@
       item.appendChild(topo);
 
       const dados = el('div', { classe: 'pendente__dados' });
-      dados.appendChild(el('span', { texto: `Setor: ${usuario.setor || '—'}` }));
-      dados.appendChild(el('span', { texto: `Cargo: ${usuario.cargo || '—'}` }));
       dados.appendChild(
         el('span', {
           texto: `Perfil: ${rotuloTipo(usuario.tipo_usuario)}`
         })
+      );
+      dados.appendChild(
+        el('span', {
+          texto: `Admissão: ${usuario.data_admissao ? formatarData(usuario.data_admissao) : '—'}`
+        })
+      );
+      dados.appendChild(
+        el('span', { texto: 'Setor/cargo: definidos após a aprovação (Setores > Membros)' })
       );
       item.appendChild(dados);
 
@@ -439,7 +445,13 @@
     return usuarios.filter((usuario) => {
       if (status && usuario.status !== status) return false;
       if (tipo && usuario.tipo_usuario !== tipo) return false;
-      if (setorId && Number(usuario.setor_id) !== Number(setorId)) return false;
+      if (setorId) {
+        const nosSetores =
+          (usuario.vinculos || []).some(
+            (vinculo) => Number(vinculo.setor_id) === Number(setorId)
+          ) || Number(usuario.setor_id) === Number(setorId);
+        if (!nosSetores) return false;
+      }
       if (busca) {
         const cpfDigitos = String(usuario.cpf).replace(/\D/g, '');
         const termoDigitos = busca.replace(/\D/g, '');
@@ -487,7 +499,13 @@
       celulaTipo.appendChild(badge(rotuloTipo(usuario.tipo_usuario), classeTipo(usuario.tipo_usuario)));
       linha.appendChild(celulaTipo);
 
-      linha.appendChild(celula(usuario.setor || '—'));
+      linha.appendChild(
+        celula(
+          usuario.vinculos && usuario.vinculos.length > 0
+            ? usuario.vinculos.map((vinculo) => vinculo.setor_nome).join(', ')
+            : usuario.setor || '—'
+        )
+      );
 
       const celulaPapel = el('td');
       if (usuario.papel_no_setor) {
@@ -643,20 +661,7 @@
       { nome: 'telefone', rotulo: 'Telefone', valor: usuario.telefone || '' }
     ];
 
-    if (!ehAdminAlvo) {
-      campos.push({
-        nome: 'setor_id',
-        rotulo: 'Setor',
-        tipo: 'select',
-        opcoes: opcoesSetor({ valorVazio: 'Selecione...' }),
-        valor: usuario.setor_id || '',
-        obrigatorio: true,
-        ajuda: 'Mover de setor encerra o vínculo anterior e registra histórico.'
-      });
-    }
-
     campos.push(
-      { nome: 'cargo', rotulo: 'Cargo', valor: usuario.cargo || '' },
       {
         nome: 'tipo_usuario',
         rotulo: 'Tipo de usuário',
@@ -668,7 +673,9 @@
       {
         nome: 'motivo',
         rotulo: 'Motivo da alteração',
-        ajuda: 'Registrado no histórico de carreira quando houver mudança de tipo ou setor.'
+        ajuda:
+          'Registrado no histórico de carreira quando houver mudança de tipo. ' +
+          'Setor/cargo/papel são editados no vínculo (Setores > Membros).'
       },
       {
         nome: 'nova_senha',
@@ -697,13 +704,9 @@
       const corpo = {
         nome: valores.nome,
         telefone: valores.telefone,
-        cargo: valores.cargo,
         data_admissao: valores.data_admissao || null,
         motivo: valores.motivo || undefined
       };
-      if (!ehAdminAlvo && valores.setor_id) {
-        corpo.setor_id = Number(valores.setor_id);
-      }
 
       await API.put(`/usuarios/${usuario.id}`, corpo);
 
@@ -739,14 +742,8 @@
   // Criação de usuário
   // -------------------------------------------------------------------
   function preencherSelectsCriacao() {
-    const selectSetor = document.getElementById('novo-setor');
     const selectTipo = document.getElementById('novo-tipo');
-    if (!selectSetor || !selectTipo) return;
-
-    limpar(selectSetor);
-    for (const opcao of opcoesSetor({ incluirPausados: false })) {
-      selectSetor.appendChild(el('option', { texto: opcao.texto, attrs: { value: opcao.valor } }));
-    }
+    if (!selectTipo) return;
 
     limpar(selectTipo);
     selectTipo.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
@@ -796,8 +793,6 @@
       const nome = document.getElementById('novo-nome').value.trim();
       const cpf = campoCpf.value.replace(/\D/g, '');
       const telefone = campoTelefone.value.trim();
-      const setorId = document.getElementById('novo-setor').value;
-      const cargo = document.getElementById('novo-cargo').value.trim();
       const tipo = document.getElementById('novo-tipo').value;
       const admissao = document.getElementById('novo-admissao').value;
       const senha = document.getElementById('novo-senha').value;
@@ -805,9 +800,6 @@
       if (!nome) return avisar('Informe o nome completo.');
       if (cpf.length !== 11) return avisar('Informe um CPF válido com 11 dígitos.');
       if (!tipo) return avisar('Selecione o tipo de usuário.');
-      if (!['ADMIN_RH', 'ADMIN_MASTER'].includes(tipo) && !setorId) {
-        return avisar('Selecione o setor para perfis não administrativos.');
-      }
       if (senha.length < 6) return avisar('A senha deve ter no mínimo 6 caracteres.');
 
       Comum.definirCarregandoBotao(botao, true);
@@ -816,8 +808,6 @@
           nome_completo: nome,
           cpf,
           telefone,
-          setor_id: setorId ? Number(setorId) : null,
-          cargo: cargo || null,
           tipo_usuario: tipo,
           data_admissao: admissao || null,
           senha
@@ -1447,7 +1437,9 @@
         info.appendChild(
           el('div', {
             classe: 'membro__cargo',
-            texto: [membro.cargo, rotuloTipo(membro.tipo_usuario)].filter(Boolean).join(' · ')
+            texto: [membro.cargo, rotuloPapelSetor(membro.papel_no_setor)]
+              .filter(Boolean)
+              .join(' · ')
           })
         );
         const tags = el('div', { classe: 'membro__tags' });
@@ -1464,11 +1456,18 @@
         info.appendChild(tags);
         item.appendChild(info);
 
-        item.appendChild(
+        const acoesMembro = el('div', { classe: 'acoes' });
+        acoesMembro.appendChild(
+          botaoAcao('Editar', 'btn--contorno', () =>
+            editarMembro(setor, membro, fechar)
+          )
+        );
+        acoesMembro.appendChild(
           botaoAcao('Remover', 'btn--perigo', () =>
             removerMembro(setor, membro, fechar)
           )
         );
+        item.appendChild(acoesMembro);
         lista.appendChild(item);
       }
 
@@ -1477,24 +1476,96 @@
       const formAdd = el('form', { classe: 'modal__formulario' });
       formAdd.appendChild(el('h4', { texto: 'Adicionar membro' }));
 
+      // Busca (autocomplete): nome ou CPF entre todos os aprovados
+      // não-admin, qualquer papel/vínculo atual.
+      let usuarioSelecionadoId = null;
+      let timerBuscaMembro = null;
       const grupoUsuario = el('div', { classe: 'campo-modal' });
-      grupoUsuario.appendChild(el('label', { texto: 'Usuário aprovado', attrs: { for: 'membro-usuario' } }));
-      const selectUsuario = el('select', { attrs: { id: 'membro-usuario' } });
-      selectUsuario.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
-      const idsNoSetor = new Set(membros.map((membro) => Number(membro.id)));
-      for (const usuario of usuarios) {
-        if (usuario.status !== 'APROVADO') continue;
-        if (['ADMIN_RH', 'ADMIN_MASTER'].includes(usuario.tipo_usuario)) continue;
-        if (idsNoSetor.has(Number(usuario.id))) continue;
-        selectUsuario.appendChild(
-          el('option', {
-            texto: `${usuario.nome} — ${usuario.setor || 'sem setor'}`,
-            attrs: { value: usuario.id }
-          })
-        );
-      }
-      grupoUsuario.appendChild(selectUsuario);
+      grupoUsuario.appendChild(
+        el('label', { texto: 'Buscar usuário (nome ou CPF)', attrs: { for: 'membro-busca' } })
+      );
+      const campoBusca = el('input', {
+        classe: 'form-input',
+        attrs: {
+          id: 'membro-busca',
+          type: 'search',
+          placeholder: 'Digite nome ou CPF...',
+          autocomplete: 'off'
+        }
+      });
+      grupoUsuario.appendChild(campoBusca);
+
+      const listaBusca = el('div', { classe: 'acoes' });
+      grupoUsuario.appendChild(listaBusca);
+
+      const selecionadoInfo = el('span', {
+        classe: 'form-ajuda',
+        texto: 'Nenhum usuário selecionado.'
+      });
+      grupoUsuario.appendChild(selecionadoInfo);
       formAdd.appendChild(grupoUsuario);
+
+      function selecionarUsuarioBusca(usuario) {
+        usuarioSelecionadoId = usuario.id;
+        campoBusca.value = usuario.nome;
+        limpar(listaBusca);
+        const setoresAtuais = (usuario.vinculos || [])
+          .map((vinculo) => vinculo.setor_nome)
+          .join(', ');
+        selecionadoInfo.textContent =
+          `${usuario.nome} — CPF ${formatarCpf(usuario.cpf)}` +
+          (setoresAtuais ? ` · já em: ${setoresAtuais}` : ' · sem setor');
+        campoBusca.focus();
+      }
+
+      campoBusca.addEventListener('input', () => {
+        usuarioSelecionadoId = null;
+        selecionadoInfo.textContent = 'Nenhum usuário selecionado.';
+        const termo = campoBusca.value.trim();
+        clearTimeout(timerBuscaMembro);
+        if (termo.length < 2) {
+          limpar(listaBusca);
+          return;
+        }
+        timerBuscaMembro = setTimeout(async () => {
+          try {
+            const dados = await API.get(`/usuarios/busca?q=${encodeURIComponent(termo)}`);
+            limpar(listaBusca);
+            if (!dados.usuarios || dados.usuarios.length === 0) {
+              listaBusca.appendChild(
+                el('span', { classe: 'form-ajuda', texto: 'Nenhum usuário encontrado.' })
+              );
+              return;
+            }
+            for (const usuario of dados.usuarios) {
+              const setoresAtuais = (usuario.vinculos || [])
+                .map((vinculo) => vinculo.setor_nome)
+                .join(', ');
+              listaBusca.appendChild(
+                el('button', {
+                  classe: 'btn btn--contorno btn--pequeno',
+                  texto:
+                    `${usuario.nome} — ${formatarCpf(usuario.cpf)}` +
+                    (setoresAtuais ? ` · ${setoresAtuais}` : ' · sem setor'),
+                  attrs: { type: 'button' },
+                  aoClicar: () => selecionarUsuarioBusca(usuario)
+                })
+              );
+            }
+          } catch (erro) {
+            toast(erro.message, 'erro');
+          }
+        }, 300);
+      });
+
+      const grupoCargo = el('div', { classe: 'campo-modal' });
+      grupoCargo.appendChild(el('label', { texto: 'Cargo neste setor', attrs: { for: 'membro-cargo' } }));
+      const campoCargo = el('input', {
+        classe: 'form-input',
+        attrs: { id: 'membro-cargo', type: 'text', placeholder: 'Ex.: Auxiliar de Fomento' }
+      });
+      grupoCargo.appendChild(campoCargo);
+      formAdd.appendChild(grupoCargo);
 
       const grupoPapel = el('div', { classe: 'campo-modal' });
       grupoPapel.appendChild(el('label', { texto: 'Papel no setor', attrs: { for: 'membro-papel' } }));
@@ -1524,23 +1595,56 @@
 
       formAdd.addEventListener('submit', async (evento) => {
         evento.preventDefault();
-        const usuarioId = selectUsuario.value;
         const papel = selectPapel.value;
-        if (!usuarioId) {
-          toast('Selecione o usuário.', 'erro');
+        const cargo = campoCargo.value.trim();
+        if (!usuarioSelecionadoId) {
+          toast('Busque e selecione o usuário.', 'erro');
+          return;
+        }
+        if (!cargo) {
+          toast('Informe o cargo neste setor.', 'erro');
+          campoCargo.focus();
           return;
         }
 
+        const corpo = {
+          usuario_id: Number(usuarioSelecionadoId),
+          cargo,
+          papel_no_setor: papel
+        };
+
         Comum.definirCarregandoBotao(botaoAdicionar, true, 'Adicionar ao setor');
         try {
-          await API.post(`/setores/${setor.id}/membros`, {
-            usuario_id: Number(usuarioId),
-            papel_no_setor: papel
-          });
+          await API.post(`/setores/${setor.id}/membros`, corpo);
           toast('Membro vinculado ao setor.', 'sucesso');
           await recarregarSetorDepoisDeMembros(setor.id, fechar);
         } catch (erro) {
-          toast(erro.message, 'erro');
+          const detalhes = erro.dados && erro.dados.detalhes;
+          if (detalhes && detalhes.codigo === 'JA_EM_OUTRO_SETOR') {
+            const nomeSetor =
+              detalhes.setores && detalhes.setores[0] ? detalhes.setores[0].nome : '';
+            const confirmado = await confirmar(
+              `Já está no setor ${nomeSetor}. Adicionar mesmo assim?`,
+              { titulo: 'Usuário já está em outro setor', textoBotao: 'Adicionar mesmo assim' }
+            );
+            if (!confirmado) {
+              Comum.definirCarregandoBotao(botaoAdicionar, false, 'Adicionar ao setor');
+              return;
+            }
+            try {
+              await API.post(`/setores/${setor.id}/membros`, {
+                ...corpo,
+                confirmar_outro_setor: true
+              });
+              toast('Membro vinculado ao setor.', 'sucesso');
+              await recarregarSetorDepoisDeMembros(setor.id, fechar);
+              return;
+            } catch (erro2) {
+              toast(erro2.message, 'erro');
+            }
+          } else {
+            toast(erro.message, 'erro');
+          }
           Comum.definirCarregandoBotao(botaoAdicionar, false, 'Adicionar ao setor');
         }
       });
@@ -1583,6 +1687,44 @@
     await recarregarUsuarios();
     const atualizado = setores.find((setor) => Number(setor.id) === Number(setorId));
     if (atualizado) abrirGestaoMembros(atualizado);
+  }
+
+  async function editarMembro(setor, membro, fecharModal) {
+    const valores = await abrirModalFormulario(
+      `Editar vínculo de ${membro.nome}`,
+      [
+        {
+          nome: 'cargo',
+          rotulo: 'Cargo neste setor',
+          valor: membro.cargo || '',
+          obrigatorio: true
+        },
+        {
+          nome: 'papel_no_setor',
+          rotulo: 'Papel no setor',
+          tipo: 'select',
+          opcoes: PAPEIS_SETOR.map((papel) => ({
+            valor: papel,
+            texto: rotuloPapelSetor(papel)
+          })),
+          valor: membro.papel_no_setor,
+          ajuda: 'Só pode existir um Líder ativo por setor. A avaliação usa o papel atual do vínculo.'
+        }
+      ],
+      { textoBotao: 'Salvar vínculo' }
+    );
+    if (!valores) return;
+
+    try {
+      await API.put(`/setores/${setor.id}/membros/${membro.id}`, {
+        cargo: valores.cargo,
+        papel_no_setor: valores.papel_no_setor
+      });
+      toast('Vínculo atualizado.', 'sucesso');
+      await recarregarSetorDepoisDeMembros(setor.id, fecharModal);
+    } catch (erro) {
+      toast(erro.message, 'erro');
+    }
   }
 
   async function removerMembro(setor, membro, fecharModal) {

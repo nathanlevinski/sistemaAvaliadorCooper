@@ -169,36 +169,137 @@ async function transaction(executar) {
 // ---------------------------------------------------------------------
 // Criação do schema e carga inicial (seed)
 // ---------------------------------------------------------------------
-async function colunasDaTabelaUsuarios() {
+async function colunasDaTabela(tabela) {
   if (DB_CLIENT === 'pg') {
     const linhas = await all(
       `SELECT column_name
        FROM information_schema.columns
-       WHERE table_name = 'usuarios'`
+       WHERE table_name = ?`,
+      [tabela]
     );
     return linhas.map((linha) => linha.column_name);
   }
-  const linhas = await all('PRAGMA table_info(usuarios)');
+  const linhas = await all(`PRAGMA table_info(${tabela})`);
   return linhas.map((linha) => linha.name);
 }
 
-async function garantirSchemaV2() {
-  const colunas = await colunasDaTabelaUsuarios();
-  if (colunas.length === 0) return;
+function papelDoTipoMigracao(tipo) {
+  const normalizado = String(tipo || '').toUpperCase();
+  if (normalizado === 'GERENTE') return 'GERENTE';
+  if (normalizado === 'LIDER') return 'LIDER';
+  return 'COLABORADOR';
+}
 
-  if (colunas.includes('superior_imediato_id') && !colunas.includes('setor_id')) {
+/**
+ * Migração v3 (usuário x setor): usuarios perde setor_id/cargo;
+ * setor_membros ganha cargo (copiado do cargo antigo do usuário),
+ * UNIQUE(setor_id, usuario_id) e vínculos faltantes a partir do
+ * setor principal antigo. Idempotente e sem apagar usuários/vínculos.
+ */
+async function migrarParaV3() {
+  const colunasUsuarios = await colunasDaTabela('usuarios');
+  const colunasMembros = await colunasDaTabela('setor_membros');
+  if (colunasUsuarios.length === 0 || colunasMembros.length === 0) return;
+
+  if (colunasUsuarios.includes('superior_imediato_id')) {
     throw new Error(
-      'Banco no formato v1 (superior_imediato_id). O sistema agora usa setores. ' +
-        'Como os dados são de teste/fictícios, execute "npm run reset" para recriar o banco no modelo v2.'
+      'Banco no formato v1 (superior_imediato_id). O sistema agora usa o modelo por setores (v3). ' +
+        'Como os dados são de teste/fictícios, execute "npm run reset" para recriar o banco.'
     );
   }
+
+  const tinhaCargoUsuario = colunasUsuarios.includes('cargo');
+  const tinhaSetorUsuario = colunasUsuarios.includes('setor_id');
+
+  if (DB_CLIENT === 'pg') {
+    if (!colunasMembros.includes('cargo')) {
+      await run("ALTER TABLE setor_membros ADD COLUMN cargo TEXT NOT NULL DEFAULT ''");
+    }
+    if (tinhaCargoUsuario) {
+      await run(
+        `UPDATE setor_membros SET cargo = COALESCE((SELECT cargo FROM usuarios u WHERE u.id = setor_membros.usuario_id), '')
+         WHERE cargo = ''`
+      );
+    }
+    if (tinhaSetorUsuario && tinhaCargoUsuario) {
+      await run(
+        `INSERT INTO setor_membros (setor_id, usuario_id, cargo, papel_no_setor, ativo, data_inicio, data_fim)
+         SELECT u.setor_id, u.id, COALESCE(u.cargo, ''),
+                CASE WHEN u.tipo_usuario = 'GERENTE' THEN 'GERENTE'
+                     WHEN u.tipo_usuario = 'LIDER' THEN 'LIDER' ELSE 'COLABORADOR' END,
+                1, CURRENT_DATE::text, NULL
+         FROM usuarios u
+         WHERE u.setor_id IS NOT NULL
+           AND u.tipo_usuario NOT IN ('ADMIN_RH', 'ADMIN_MASTER')
+           AND NOT EXISTS (SELECT 1 FROM setor_membros sm WHERE sm.setor_id = u.setor_id AND sm.usuario_id = u.id)`
+      );
+    }
+    await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_setor_membros_unico ON setor_membros (setor_id, usuario_id)');
+    if (tinhaSetorUsuario) await run('ALTER TABLE usuarios DROP COLUMN IF EXISTS setor_id');
+    if (tinhaCargoUsuario) await run('ALTER TABLE usuarios DROP COLUMN IF EXISTS cargo');
+    return;
+  }
+
+  // SQLite
+  if (!colunasMembros.includes('cargo')) {
+    await run("ALTER TABLE setor_membros ADD COLUMN cargo TEXT NOT NULL DEFAULT ''");
+  }
+
+  if (tinhaCargoUsuario) {
+    await run(
+      `UPDATE setor_membros
+       SET cargo = COALESCE((SELECT cargo FROM usuarios u WHERE u.id = setor_membros.usuario_id), '')
+       WHERE cargo = '' OR cargo IS NULL`
+    );
+  }
+
+  if (tinhaSetorUsuario) {
+    const { hojeISO } = require('../utils/datas');
+    const semVinculo = await all(
+      `SELECT u.id, u.setor_id, ${tinhaCargoUsuario ? 'u.cargo' : "'' AS cargo"}, u.tipo_usuario
+       FROM usuarios u
+       WHERE u.setor_id IS NOT NULL
+         AND u.tipo_usuario NOT IN ('ADMIN_RH', 'ADMIN_MASTER')
+         AND NOT EXISTS (
+           SELECT 1 FROM setor_membros sm
+           WHERE sm.setor_id = u.setor_id AND sm.usuario_id = u.id
+         )`
+    );
+    for (const linha of semVinculo) {
+      await run(
+        `INSERT INTO setor_membros
+           (setor_id, usuario_id, cargo, papel_no_setor, ativo, data_inicio, data_fim)
+         VALUES (?, ?, ?, ?, 1, ?, NULL)`,
+        [linha.setor_id, linha.id, linha.cargo || '', papelDoTipoMigracao(linha.tipo_usuario), hojeISO()]
+      );
+    }
+  }
+
+  // Um vínculo por par (setor, usuário): em duplicatas fica o ativo/mais recente.
+  await run(
+    `DELETE FROM setor_membros
+     WHERE EXISTS (
+       SELECT 1 FROM setor_membros o
+       WHERE o.setor_id = setor_membros.setor_id
+         AND o.usuario_id = setor_membros.usuario_id
+         AND (o.ativo > setor_membros.ativo
+              OR (o.ativo = setor_membros.ativo AND o.id > setor_membros.id))
+     )`
+  );
+  await run(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_setor_membros_unico ON setor_membros (setor_id, usuario_id)'
+  );
+
+  await run('DROP INDEX IF EXISTS idx_usuarios_setor');
+  if (tinhaSetorUsuario) await run('ALTER TABLE usuarios DROP COLUMN setor_id');
+  if (tinhaCargoUsuario) await run('ALTER TABLE usuarios DROP COLUMN cargo');
 }
 
 async function inicializarBanco() {
   const schema = fs.readFileSync(CAMINHO_SCHEMA, 'utf8');
   await exec(schema);
 
-  await garantirSchemaV2();
+  await migrarParaV3();
 
   const total = await get('SELECT COUNT(*) AS total FROM usuarios');
   const jaPossuiDados = total && Number(total.total) > 0;

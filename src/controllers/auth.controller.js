@@ -31,8 +31,6 @@ async function cadastrar(req, res) {
   const nome = textoObrigatorio(req.body.nome_completo);
   const cpf = normalizarCpf(req.body.cpf);
   const telefone = texto(req.body.telefone);
-  const setorId = inteiro(req.body.setor_id);
-  const cargo = texto(req.body.cargo);
   const tipoUsuario = String(req.body.tipo_usuario || '').toUpperCase();
   const senha = req.body.senha;
   const confirmarSenha = req.body.confirmar_senha;
@@ -41,7 +39,6 @@ async function cadastrar(req, res) {
   if (!nome) throw new ErroHttp(400, 'Informe o nome completo.');
   if (!cpfValido(cpf)) throw new ErroHttp(400, 'Informe um CPF válido (11 dígitos).');
   if (!tipoValido(tipoUsuario)) throw new ErroHttp(400, 'Selecione um tipo de usuário válido.');
-  if (!cargo) throw new ErroHttp(400, 'Informe o cargo.');
 
   // Segurança: cadastro público não cria administradores.
   if (TIPOS_ADMIN.includes(tipoUsuario)) {
@@ -51,12 +48,8 @@ async function cadastrar(req, res) {
     );
   }
 
-  if (!setorId) throw new ErroHttp(400, 'Selecione o setor.');
-  const setor = await setorModel.buscarPorId(setorId);
-  if (!setor) throw new ErroHttp(400, 'Setor inválido.');
-  if (String(setor.status).toUpperCase() !== 'ATIVO') {
-    throw new ErroHttp(400, 'O setor selecionado está pausado. Escolha outro setor.');
-  }
+  // Sem setor/cargo no cadastro: o vínculo é definido pelo Admin
+  // depois da aprovação (Setores > Membros).
 
   if (!senhaValida(senha)) throw new ErroHttp(400, 'A senha deve ter no mínimo 6 caracteres.');
   if (senha !== confirmarSenha) throw new ErroHttp(400, 'A senha e a confirmação não conferem.');
@@ -71,8 +64,6 @@ async function cadastrar(req, res) {
     nome,
     cpf,
     telefone,
-    setor_id: setorId,
-    cargo,
     tipo_usuario: tipoUsuario,
     senha_hash: senhaHash,
     status: 'PENDENTE',
@@ -83,8 +74,6 @@ async function cadastrar(req, res) {
     usuario_id: id,
     nome,
     cpf,
-    setor_id: setorId,
-    setor: setor.nome,
     tipo_usuario: tipoUsuario
   });
 
@@ -134,7 +123,11 @@ async function login(req, res) {
 
   await auditoria.registrar(usuario.id, 'LOGIN', { cpf: usuario.cpf });
 
-  const setor = usuario.setor_id ? await setorModel.buscarPorId(usuario.setor_id) : null;
+  // Setor/cargo exibidos vêm do vínculo principal (não do usuário).
+  const setor = await setorModel.setorPrincipal(usuario.id);
+  const vinculoPrincipal = setor
+    ? await setorModel.vinculoAtivo(setor.id, usuario.id)
+    : null;
 
   return res.json({
     mensagem: 'Login realizado com sucesso.',
@@ -142,9 +135,9 @@ async function login(req, res) {
       id: usuario.id,
       nome: usuario.nome,
       cpf: usuario.cpf,
-      setor_id: usuario.setor_id,
+      setor_id: setor ? setor.id : null,
       setor: setor ? setor.nome : null,
-      cargo: usuario.cargo,
+      cargo: vinculoPrincipal ? vinculoPrincipal.cargo : null,
       tipo_usuario: usuario.tipo_usuario
     }
   });

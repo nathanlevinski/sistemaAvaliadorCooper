@@ -215,10 +215,11 @@ async function relatorioSetorCsv(req, res) {
   const setor = await banco.get('SELECT id, nome FROM setores WHERE id = ?', [setorId]);
   if (!setor) throw new ErroHttp(404, 'Setor não encontrado.');
 
-  const { fechado, itens } = await rankingController.obterItensMes(mes);
-  const doSetor = itens.filter((item) => Number(item.setor_id) === Number(setorId));
-  const { montarRanking } = require('../utils/calcularPontos');
-  const resultado = montarRanking(doSetor);
+  const { fechado, setores } = await rankingController.montarRankingDoMes(mes);
+  const setorRanking = setores.find((item) => Number(item.setor_id) === Number(setorId));
+  const resultado = setorRanking
+    ? setorRanking.ranking
+    : { lista: [] };
 
   const linhas = resultado.lista.map((item) => [
     item.posicao,

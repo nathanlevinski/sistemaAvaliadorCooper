@@ -7,27 +7,45 @@
 const banco = require('../config/database');
 const { agoraISO } = require('../utils/datas');
 
-const CAMPOS_PUBLICOS = `
-  u.id, u.nome, u.cpf, u.telefone, u.setor_id,
-  s.nome AS setor, s.status AS setor_status,
-  u.cargo, u.tipo_usuario, u.status, u.data_admissao, u.created_at
-`;
+// Usuário não tem setor/cargo próprios (v3). Os campos setor/setor_id/
+// cargo abaixo são derivados SOMENTE para exibição, a partir do vínculo
+// principal (papel GERENTE > LIDER > COLABORADOR, depois o mais antigo).
+const ORDEM_VINCULO_PRINCIPAL = `CASE sm.papel_no_setor
+        WHEN 'GERENTE' THEN 1
+        WHEN 'LIDER' THEN 2
+        ELSE 3
+      END ASC, sm.id ASC`;
 
-const JOIN_SETOR = 'LEFT JOIN setores s ON s.id = u.setor_id';
+const CAMPOS_PUBLICOS = `
+  u.id, u.nome, u.cpf, u.telefone,
+  (SELECT sm.setor_id FROM setor_membros sm
+    WHERE sm.usuario_id = u.id AND sm.ativo = 1
+    ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS setor_id,
+  (SELECT s.nome FROM setor_membros sm
+    JOIN setores s ON s.id = sm.setor_id
+    WHERE sm.usuario_id = u.id AND sm.ativo = 1
+    ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS setor,
+  (SELECT s.status FROM setor_membros sm
+    JOIN setores s ON s.id = sm.setor_id
+    WHERE sm.usuario_id = u.id AND sm.ativo = 1
+    ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS setor_status,
+  (SELECT sm.cargo FROM setor_membros sm
+    WHERE sm.usuario_id = u.id AND sm.ativo = 1
+    ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS cargo,
+  u.tipo_usuario, u.status, u.data_admissao, u.created_at
+`;
 
 async function criar(dados) {
   const registro = await banco.get(
     `INSERT INTO usuarios
-       (nome, cpf, telefone, setor_id, cargo, tipo_usuario,
+       (nome, cpf, telefone, tipo_usuario,
         senha_hash, status, data_admissao, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING id`,
     [
       dados.nome,
       dados.cpf,
       dados.telefone || null,
-      dados.setor_id || null,
-      dados.cargo || null,
       dados.tipo_usuario,
       dados.senha_hash,
       dados.status || 'PENDENTE',
@@ -44,7 +62,7 @@ async function buscarPorCpf(cpf) {
 
 async function buscarPorId(id) {
   return banco.get(
-    `SELECT ${CAMPOS_PUBLICOS} FROM usuarios u ${JOIN_SETOR} WHERE u.id = ?`,
+    `SELECT ${CAMPOS_PUBLICOS} FROM usuarios u WHERE u.id = ?`,
     [id]
   );
 }
@@ -75,16 +93,25 @@ async function listar(filtros = {}) {
     condicoes.push('u.tipo_usuario = ?');
     parametros.push(filtros.tipo_usuario);
   }
+  // Filtro por setor considera QUALQUER vínculo ativo (não só o principal).
   if (filtros.setor_id) {
-    condicoes.push('u.setor_id = ?');
+    condicoes.push(
+      'EXISTS (SELECT 1 FROM setor_membros sm WHERE sm.usuario_id = u.id AND sm.ativo = 1 AND sm.setor_id = ?)'
+    );
     parametros.push(filtros.setor_id);
   } else if (filtros.setor) {
     const comoNumero = Number(filtros.setor);
     if (Number.isInteger(comoNumero) && String(comoNumero) === String(filtros.setor).trim()) {
-      condicoes.push('u.setor_id = ?');
+      condicoes.push(
+        'EXISTS (SELECT 1 FROM setor_membros sm WHERE sm.usuario_id = u.id AND sm.ativo = 1 AND sm.setor_id = ?)'
+      );
       parametros.push(comoNumero);
     } else {
-      condicoes.push('s.nome = ?');
+      condicoes.push(
+        `EXISTS (SELECT 1 FROM setor_membros sm
+                 JOIN setores s ON s.id = sm.setor_id
+                 WHERE sm.usuario_id = u.id AND sm.ativo = 1 AND s.nome = ?)`
+      );
       parametros.push(filtros.setor);
     }
   }
@@ -108,30 +135,34 @@ async function listar(filtros = {}) {
                        END ASC, sm.id ASC
               LIMIT 1) AS papel_no_setor
      FROM usuarios u
-     ${JOIN_SETOR}
      ${onde}
      ORDER BY u.nome ASC${limite}`,
     parametros
   );
 }
 
-/** Dados leves para montar mapas e rankings (com setor e papel). */
+/** Dados leves para montar mapas e rankings (setor/cargo derivados do vínculo principal). */
 async function listarArvore() {
   return banco.all(
-    `SELECT u.id, u.nome, u.tipo_usuario, u.status, u.setor_id,
-            s.nome AS setor, s.status AS setor_status,
-            u.cargo, u.data_admissao,
-            (SELECT sm.papel_no_setor
-               FROM setor_membros sm
+    `SELECT u.id, u.nome, u.tipo_usuario, u.status, u.data_admissao,
+            (SELECT sm.setor_id FROM setor_membros sm
               WHERE sm.usuario_id = u.id AND sm.ativo = 1
-              ORDER BY CASE sm.papel_no_setor
-                         WHEN 'GERENTE' THEN 1
-                         WHEN 'LIDER' THEN 2
-                         ELSE 3
-                       END ASC, sm.id ASC
-              LIMIT 1) AS papel_no_setor
+              ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS setor_id,
+            (SELECT s.nome FROM setor_membros sm
+              JOIN setores s ON s.id = sm.setor_id
+              WHERE sm.usuario_id = u.id AND sm.ativo = 1
+              ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS setor,
+            (SELECT s.status FROM setor_membros sm
+              JOIN setores s ON s.id = sm.setor_id
+              WHERE sm.usuario_id = u.id AND sm.ativo = 1
+              ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS setor_status,
+            (SELECT sm.cargo FROM setor_membros sm
+              WHERE sm.usuario_id = u.id AND sm.ativo = 1
+              ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS cargo,
+            (SELECT sm.papel_no_setor FROM setor_membros sm
+              WHERE sm.usuario_id = u.id AND sm.ativo = 1
+              ORDER BY ${ORDEM_VINCULO_PRINCIPAL} LIMIT 1) AS papel_no_setor
      FROM usuarios u
-     ${JOIN_SETOR}
      ORDER BY u.id ASC`
   );
 }
@@ -140,15 +171,42 @@ async function listarPendentes() {
   return banco.all(
     `SELECT ${CAMPOS_PUBLICOS}
      FROM usuarios u
-     ${JOIN_SETOR}
      WHERE u.status = 'PENDENTE'
      ORDER BY u.created_at ASC`
   );
 }
 
-/** Atualiza apenas campos permitidos (nunca senha/tipo por aqui). */
+/**
+ * Busca de usuários APROVADOS não-admin por nome ou CPF (autocomplete
+ * de "Adicionar membro"). Retorna todos os papéis/vínculos possíveis;
+ * quem decide duplicidade/outro setor é o controller de setores.
+ */
+async function buscarAtivos(termo, limite = 10) {
+  const textoBusca = String(termo || '').trim();
+  const digitos = textoBusca.replace(/\D/g, '');
+  const condicoes = [
+    "u.status = 'APROVADO'",
+    "u.tipo_usuario NOT IN ('ADMIN_RH', 'ADMIN_MASTER')"
+  ];
+  const parametros = [];
+  if (textoBusca) {
+    condicoes.push('(u.nome LIKE ? OR u.cpf LIKE ?)');
+    parametros.push(`%${textoBusca}%`, `%${digitos}%`);
+  }
+  parametros.push(Number(limite) || 10);
+  return banco.all(
+    `SELECT u.id, u.nome, u.cpf, u.telefone, u.tipo_usuario, u.data_admissao
+     FROM usuarios u
+     WHERE ${condicoes.join(' AND ')}
+     ORDER BY u.nome ASC
+     LIMIT ?`,
+    parametros
+  );
+}
+
+/** Atualiza apenas campos do cadastro (nunca senha/tipo/setor/cargo). */
 async function atualizar(id, campos) {
-  const permitidos = ['nome', 'telefone', 'setor_id', 'cargo', 'data_admissao'];
+  const permitidos = ['nome', 'telefone', 'data_admissao'];
   const sets = [];
   const parametros = [];
 
@@ -239,6 +297,7 @@ module.exports = {
   listar,
   listarArvore,
   listarPendentes,
+  buscarAtivos,
   atualizar,
   atualizarTipo,
   atualizarStatus,

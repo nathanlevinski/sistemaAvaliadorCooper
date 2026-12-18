@@ -13,7 +13,6 @@
   const campoCpf = document.getElementById('cpf');
   const campoTelefone = document.getElementById('telefone');
 
-  const selectSetor = document.getElementById('setor_id');
   const selectTipo = document.getElementById('tipo_usuario');
 
   function mascararCpf(valor) {
@@ -53,17 +52,6 @@
     try {
       const opcoes = await API.get('/auth/opcoes-cadastro');
 
-      limpar(selectSetor);
-      selectSetor.appendChild(el('option', { texto: 'Selecione...', attrs: { value: '' } }));
-      for (const setor of opcoes.setores) {
-        selectSetor.appendChild(
-          el('option', {
-            texto: setor.descricao ? `${setor.nome} — ${setor.descricao}` : setor.nome,
-            attrs: { value: setor.id }
-          })
-        );
-      }
-
       for (const tipo of opcoes.tipos_usuario) {
         selectTipo.appendChild(el('option', { texto: rotuloTipo(tipo), attrs: { value: tipo } }));
       }
@@ -79,8 +67,6 @@
     const nome = document.getElementById('nome_completo').value.trim();
     const cpf = campoCpf.value.replace(/\D/g, '');
     const telefone = campoTelefone.value.trim();
-    const setorId = selectSetor.value;
-    const cargo = document.getElementById('cargo').value.trim();
     const tipo = selectTipo.value;
     const dataAdmissao = document.getElementById('data_admissao').value;
     const senha = document.getElementById('senha').value;
@@ -89,8 +75,6 @@
     if (nome.length < 3) return mostrarAviso('Informe o nome completo.');
     if (cpf.length !== 11) return mostrarAviso('Informe um CPF válido com 11 dígitos.');
     if (!tipo) return mostrarAviso('Selecione o tipo de usuário.');
-    if (!setorId) return mostrarAviso('Selecione o setor.');
-    if (!cargo) return mostrarAviso('Informe o cargo.');
     if (senha.length < 6) return mostrarAviso('A senha deve ter no mínimo 6 caracteres.');
     if (senha !== confirmarSenha) return mostrarAviso('A senha e a confirmação não conferem.');
 
@@ -100,8 +84,6 @@
         nome_completo: nome,
         cpf,
         telefone,
-        setor_id: Number(setorId),
-        cargo,
         tipo_usuario: tipo,
         data_admissao: dataAdmissao || null,
         senha,

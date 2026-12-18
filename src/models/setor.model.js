@@ -84,9 +84,9 @@ async function contarPorStatus() {
 // ---------------------------------------------------------------------
 async function membrosAtivos(setorId) {
   return banco.all(
-    `SELECT sm.id AS vinculo_id, sm.papel_no_setor, sm.data_inicio, sm.data_fim,
-            u.id, u.nome, u.cpf, u.cargo, u.tipo_usuario, u.status,
-            u.data_admissao, u.setor_id
+    `SELECT sm.id AS vinculo_id, sm.cargo, sm.papel_no_setor, sm.data_inicio, sm.data_fim,
+            u.id, u.nome, u.cpf, u.tipo_usuario, u.status,
+            u.data_admissao
      FROM setor_membros sm
      JOIN usuarios u ON u.id = sm.usuario_id
      WHERE sm.setor_id = ? AND sm.ativo = 1
@@ -111,16 +111,39 @@ async function todosMembros(setorId) {
   );
 }
 
-/** Vínculos ativos de um usuário (GERENTE pode ter vários setores). */
+/** Vínculos ativos de um usuário (pode ter vários setores). */
 async function membrosDoUsuario(usuarioId) {
   return banco.all(
-    `SELECT sm.id AS vinculo_id, sm.setor_id, sm.papel_no_setor, sm.data_inicio,
+    `SELECT sm.id AS vinculo_id, sm.setor_id, sm.cargo, sm.papel_no_setor, sm.data_inicio,
             s.nome AS setor_nome, s.status AS setor_status
      FROM setor_membros sm
      JOIN setores s ON s.id = sm.setor_id
      WHERE sm.usuario_id = ? AND sm.ativo = 1
      ORDER BY s.nome ASC`,
     [usuarioId]
+  );
+}
+
+/** Todos os vínculos ativos (para montar rankings por setor). */
+async function vinculosAtivosTodos() {
+  return banco.all(
+    `SELECT sm.setor_id, sm.usuario_id, sm.cargo, sm.papel_no_setor, sm.data_inicio,
+            s.nome AS setor_nome
+     FROM setor_membros sm
+     JOIN setores s ON s.id = sm.setor_id
+     JOIN usuarios u ON u.id = sm.usuario_id
+     WHERE sm.ativo = 1 AND u.status = 'APROVADO'
+     ORDER BY sm.usuario_id ASC, sm.id ASC`
+  );
+}
+
+/** Linha do vínculo do par (setor, usuário), ativo ou não (UNIQUE no par). */
+async function vinculoDoPar(setorId, usuarioId) {
+  return banco.get(
+    `SELECT * FROM setor_membros
+     WHERE setor_id = ? AND usuario_id = ?
+     ORDER BY id DESC LIMIT 1`,
+    [setorId, usuarioId]
   );
 }
 
@@ -137,17 +160,8 @@ async function setoresDoUsuario(usuarioId) {
   return membrosDoUsuario(usuarioId);
 }
 
-/** Setor principal de exibição (usuarios.setor_id, com fallback no vínculo). */
+/** Setor principal de exibição: vínculo ativo por prioridade de papel. */
 async function setorPrincipal(usuarioId) {
-  const registro = await banco.get(
-    `SELECT s.*
-     FROM usuarios u
-     JOIN setores s ON s.id = u.setor_id
-     WHERE u.id = ?`,
-    [usuarioId]
-  );
-  if (registro) return registro;
-
   return banco.get(
     `SELECT s.*
      FROM setor_membros sm
@@ -157,87 +171,72 @@ async function setorPrincipal(usuarioId) {
                 WHEN 'GERENTE' THEN 1
                 WHEN 'LIDER' THEN 2
                 ELSE 3
-              END ASC, s.nome ASC
+              END ASC, sm.id ASC
      LIMIT 1`,
     [usuarioId]
   );
 }
 
+/** Compatibilidade: o principal agora é derivado; apenas retorna o id. */
 async function recalcularSetorPrincipal(usuarioId) {
-  const atual = await banco.get('SELECT setor_id FROM usuarios WHERE id = ?', [usuarioId]);
-  if (!atual) return null;
-
-  if (atual.setor_id) {
-    const aindaAtivo = await vinculoAtivo(atual.setor_id, usuarioId);
-    if (aindaAtivo) return atual.setor_id;
-  }
-
-  const proximo = await banco.get(
-    `SELECT setor_id FROM setor_membros
-     WHERE usuario_id = ? AND ativo = 1
-     ORDER BY CASE papel_no_setor
-                WHEN 'GERENTE' THEN 1
-                WHEN 'LIDER' THEN 2
-                ELSE 3
-              END ASC,
-              id ASC
-     LIMIT 1`,
-    [usuarioId]
-  );
-  const setorId = proximo ? proximo.setor_id : null;
-  await banco.run('UPDATE usuarios SET setor_id = ? WHERE id = ?', [setorId, usuarioId]);
-  return setorId;
+  const principal = await setorPrincipal(usuarioId);
+  return principal ? principal.id : null;
 }
 
 /**
- * Cria/reativa um vínculo.
- * - Colaborador/Líder: encerra outros vínculos ativos (1 setor por vez).
- * - Gerente: pode manter vários setores.
+ * Cria/reativa o vínculo do par (setor, usuário) com cargo e papel.
+ * NÃO encerra vínculos em outros setores: a confirmação de "já está
+ * em outro setor" é responsabilidade do controller (Admin).
  */
 async function ativarMembro(dados) {
   const setorId = Number(dados.setorId);
   const usuarioId = Number(dados.usuarioId);
   const papel = String(dados.papel || dados.papel_no_setor || '').toUpperCase();
+  const cargo = dados.cargo === undefined || dados.cargo === null ? '' : String(dados.cargo).trim();
   if (!setorId || !usuarioId || !papelValido(papel)) {
     throw new Error('Vínculo setorial inválido.');
   }
 
-  if (papel !== 'GERENTE') {
+  const existente = await vinculoDoPar(setorId, usuarioId);
+  if (existente) {
     await banco.run(
       `UPDATE setor_membros
-       SET ativo = 0, data_fim = ?
-       WHERE usuario_id = ? AND ativo = 1 AND setor_id <> ?`,
-      [hojeISO(), usuarioId, setorId]
+       SET cargo = ?, papel_no_setor = ?, ativo = 1, data_inicio = ?, data_fim = NULL
+       WHERE id = ?`,
+      [cargo, papel, hojeISO(), existente.id]
     );
-  }
-
-  const existente = await vinculoAtivo(setorId, usuarioId);
-  if (existente) {
-    if (existente.papel_no_setor !== papel) {
-      await banco.run('UPDATE setor_membros SET papel_no_setor = ? WHERE id = ?', [
-        papel,
-        existente.id
-      ]);
-    }
   } else {
     await banco.run(
       `INSERT INTO setor_membros
-         (setor_id, usuario_id, papel_no_setor, ativo, data_inicio, data_fim)
-       VALUES (?, ?, ?, 1, ?, NULL)`,
-      [setorId, usuarioId, papel, hojeISO()]
+         (setor_id, usuario_id, cargo, papel_no_setor, ativo, data_inicio, data_fim)
+       VALUES (?, ?, ?, ?, 1, ?, NULL)`,
+      [setorId, usuarioId, cargo, papel, hojeISO()]
     );
   }
 
-  if (papel !== 'GERENTE' || dados.definirPrincipal !== false) {
-    await banco.run('UPDATE usuarios SET setor_id = ? WHERE id = ?', [setorId, usuarioId]);
-  } else {
-    await banco.run('UPDATE usuarios SET setor_id = ? WHERE id = ? AND setor_id IS NULL', [
-      setorId,
-      usuarioId
-    ]);
-  }
-
   return setorId;
+}
+
+/** Altera cargo/papel de um vínculo ativo (a qualquer momento). */
+async function atualizarVinculo(setorId, usuarioId, campos) {
+  const sets = [];
+  const parametros = [];
+  if (Object.prototype.hasOwnProperty.call(campos, 'cargo')) {
+    sets.push('cargo = ?');
+    parametros.push(campos.cargo);
+  }
+  if (Object.prototype.hasOwnProperty.call(campos, 'papel')) {
+    sets.push('papel_no_setor = ?');
+    parametros.push(campos.papel);
+  }
+  if (sets.length === 0) return 0;
+  parametros.push(setorId, usuarioId);
+  const resultado = await banco.run(
+    `UPDATE setor_membros SET ${sets.join(', ')}
+     WHERE setor_id = ? AND usuario_id = ? AND ativo = 1`,
+    parametros
+  );
+  return resultado.changes;
 }
 
 async function desativarMembro(setorId, usuarioId) {
@@ -286,6 +285,7 @@ async function transferirVinculos(deUsuarioId, paraUsuarioId, papeis = ['LIDER',
     await ativarMembro({
       setorId: vinculo.setor_id,
       usuarioId: paraUsuarioId,
+      cargo: vinculo.cargo || '',
       papel: vinculo.papel_no_setor
     });
     transferidos.push({
@@ -313,7 +313,7 @@ async function contarPapelAtivo(setorId, papel) {  const registro = await banco.
 
 async function liderAtivo(setorId) {
   return banco.get(
-    `SELECT u.id, u.nome, u.tipo_usuario, u.cargo, u.setor_id
+    `SELECT u.id, u.nome, u.tipo_usuario, sm.cargo, sm.setor_id, sm.papel_no_setor
      FROM setor_membros sm
      JOIN usuarios u ON u.id = sm.usuario_id
      WHERE sm.setor_id = ? AND sm.ativo = 1
@@ -326,7 +326,7 @@ async function liderAtivo(setorId) {
 
 async function gerenteAtivo(setorId) {
   return banco.get(
-    `SELECT u.id, u.nome, u.tipo_usuario, u.cargo, u.setor_id
+    `SELECT u.id, u.nome, u.tipo_usuario, sm.cargo, sm.setor_id, sm.papel_no_setor
      FROM setor_membros sm
      JOIN usuarios u ON u.id = sm.usuario_id
      WHERE sm.setor_id = ? AND sm.ativo = 1
@@ -349,10 +349,13 @@ module.exports = {
   membrosAtivos,
   todosMembros,
   membrosDoUsuario,
+  vinculosAtivosTodos,
   setoresDoUsuario,
   setorPrincipal,
   vinculoAtivo,
+  vinculoDoPar,
   ativarMembro,
+  atualizarVinculo,
   desativarMembro,
   desativarTodos,
   transferirVinculos,

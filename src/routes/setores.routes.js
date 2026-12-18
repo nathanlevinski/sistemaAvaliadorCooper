@@ -18,6 +18,7 @@ router.patch('/:id/status', asyncHandler(controller.alterarStatus));
 router.get('/:id/historico', asyncHandler(controller.historico));
 
 router.post('/:id/membros', asyncHandler(controller.adicionarMembro));
+router.put('/:id/membros/:usuarioId', asyncHandler(controller.editarMembro));
 router.delete('/:id/membros/:usuarioId', asyncHandler(controller.removerMembro));
 
 module.exports = router;

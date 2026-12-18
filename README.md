@@ -240,9 +240,12 @@ O login aceita CPF com ou sem máscara; internamente é armazenado apenas com os
 - **GERENTE** avalia **LIDER** e **COLABORADOR** do seu setor.
 - **LIDER** avalia **COLABORADOR** do seu setor.
 - **COLABORADOR** não avalia ninguém. Nunca há avaliação de baixo para cima.
-- Um usuário tem **1 setor ativo por vez**; apenas **GERENTE** pode ter vínculo ativo em vários setores.
+- **Modelo v3 (usuário × setor):** `usuarios` não tem mais `setor_id` nem `cargo` — só nome, CPF, telefone, admissão, tipo e senha. Setor, **cargo** e papel vivem no vínculo `setor_membros` (`id, setor_id, usuario_id, cargo, papel_no_setor, ativo`, com `UNIQUE(setor_id, usuario_id)`).
+- Um usuário pode ter vínculos em **vários setores**: ao adicionar alguém que já está em outro setor, o Admin é avisado (`Já está no setor {nome}. Adicionar mesmo assim?`) e só prossegue confirmando; já estar **neste** setor é bloqueado. A busca de membros é por autocomplete de nome/CPF (`GET /api/usuarios/busca?q=`), com cargo + papel informados no vínculo.
+- Na lista de membros é possível **editar cargo/papel do vínculo a qualquer momento** e **remover só o vínculo** (a pessoa continua existindo). A regra de **1 Líder ativo por setor** continua valendo na inclusão e na edição.
+- A avaliação usa o **papel atual** em `setor_membros`, somente no mesmo setor. O `tipo_usuario` é recalculado pelos papéis dos vínculos (GERENTE > LIDER > COLABORADOR) a cada mudança de vínculo.
 - A validação é sempre refeita no backend por `podeAvaliar(avaliadorId, avaliadoId)` em `src/utils/hierarquia.js`. O frontend apenas esconde opções; ele não é a fonte de verdade.
-- `usuarios.setor_id` guarda o setor principal (exibição/filtro); a fonte de verdade são os vínculos ativos de `setor_membros`.
+- O "setor principal" exibido em listas/ranking é **derivado** do vínculo ativo prioritário (GERENTE > LIDER > COLABORADOR); rankings por setor expandem um item por vínculo ativo.
 
 ### 5.1.1 Setor pausado / sem Líder
 
@@ -463,6 +466,7 @@ Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly`
 | Método | Rota | Acesso |
 | --- | --- | --- |
 | GET | `/api/usuarios` | Admin |
+| GET | `/api/usuarios/busca?q=` | Admin (autocomplete nome/CPF p/ adicionar membro) |
 | GET | `/api/usuarios/pendentes` | Admin |
 | GET | `/api/usuarios/avaliaveis` | Sessão (retorna apenas quem o usuário pode avaliar no setor) |
 | GET | `/api/usuarios/meu-setor` | Sessão (setores e vínculos visíveis) |
@@ -487,8 +491,9 @@ Todas as rotas de API ficam sob `/api`. A sessão é um JWT em cookie `httpOnly`
 | PUT | `/api/setores/:id` | Admin |
 | PATCH | `/api/setores/:id/status` | Admin |
 | GET | `/api/setores/:id/historico` | Admin |
-| POST | `/api/setores/:id/membros` | Admin |
-| DELETE | `/api/setores/:id/membros/:usuarioId` | Admin (aceita `substituto_id` no corpo) |
+| POST | `/api/setores/:id/membros` | Admin (exige `cargo`; outro setor só com `confirmar_outro_setor: true`) |
+| PUT | `/api/setores/:id/membros/:usuarioId` | Admin (editar cargo/papel do vínculo) |
+| DELETE | `/api/setores/:id/membros/:usuarioId` | Admin (remove só o vínculo; aceita `substituto_id` no corpo) |
 
 ### Pontos
 
@@ -599,7 +604,7 @@ npm start
 npm test
 ```
 
-O script `tests/api.test.js` cobre 61 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura, dashboard com gráficos (visibilidade por perfil) e páginas estáticas.
+O script `tests/api.test.js` cobre 71 verificações: login, cadastro pendente/aprovação, regras de avaliação por setor, setor sem Líder (mensagem exata), gestão de setores, Líder único, transferência de vínculo na remoção/inativação, bônus máximo, advertência fora do Top 3, privacidade do ranking, restrições do Admin RH, fechamento/reabertura, dashboard com gráficos (visibilidade por perfil), vínculos v3 (busca, duplicado, outro setor com confirmação, editar papel/cargo, papel atual na avaliação, remover só o vínculo) e páginas estáticas.
 
 > O teste altera os dados locais. Rode `npm run reset` antes de repetir.
 

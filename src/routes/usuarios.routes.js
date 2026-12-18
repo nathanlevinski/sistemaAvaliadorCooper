@@ -11,6 +11,7 @@ const router = express.Router();
 router.use(autenticar);
 
 router.get('/', ...exigirAdmin, asyncHandler(controller.listar));
+router.get('/busca', ...exigirAdmin, asyncHandler(controller.buscar));
 router.get('/pendentes', ...exigirAdmin, asyncHandler(controller.pendentes));
 router.get('/avaliaveis', asyncHandler(controller.avaliaveis));
 router.get('/meu-setor', asyncHandler(controller.meuSetor));

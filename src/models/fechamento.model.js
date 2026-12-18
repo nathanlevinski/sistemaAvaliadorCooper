@@ -77,7 +77,7 @@ async function salvarResultados(mesAno, resultados) {
 /** Resultados publicados de um mês (com dados do usuário e setor). */
 async function listarResultados(mesAno) {
   return banco.all(
-    `SELECT r.*, u.nome, u.cpf, u.cargo, u.tipo_usuario,
+    `SELECT r.*, u.nome, u.cpf, (SELECT sm.cargo FROM setor_membros sm WHERE sm.usuario_id = u.id ORDER BY sm.id DESC LIMIT 1) AS cargo, u.tipo_usuario,
             s.nome AS setor, s.status AS setor_status
      FROM resultados_mes r
      JOIN usuarios u ON u.id = r.usuario_id
@@ -90,7 +90,7 @@ async function listarResultados(mesAno) {
 
 async function resultadoDoUsuario(usuarioId, mesAno) {
   return banco.get(
-    `SELECT r.*, u.nome, s.nome AS setor, u.cargo
+    `SELECT r.*, u.nome, s.nome AS setor, (SELECT sm.cargo FROM setor_membros sm WHERE sm.usuario_id = u.id ORDER BY sm.id DESC LIMIT 1) AS cargo
      FROM resultados_mes r
      JOIN usuarios u ON u.id = r.usuario_id
      LEFT JOIN setores s ON s.id = r.setor_id
@@ -123,7 +123,7 @@ async function atualizarPremio(resultadoId, premio) {
 /** Premiações: Top 3 geral ou Top 3 do setor. */
 async function listarPremiacoes() {
   return banco.all(
-    `SELECT r.*, u.nome, u.cargo, u.cpf, s.nome AS setor
+    `SELECT r.*, u.nome, (SELECT sm.cargo FROM setor_membros sm WHERE sm.usuario_id = u.id ORDER BY sm.id DESC LIMIT 1) AS cargo, u.cpf, s.nome AS setor
      FROM resultados_mes r
      JOIN usuarios u ON u.id = r.usuario_id
      LEFT JOIN setores s ON s.id = r.setor_id

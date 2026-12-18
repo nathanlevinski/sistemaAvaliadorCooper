@@ -10,13 +10,16 @@
 --   * Não usamos funções exclusivas do SQLite.
 --   * Booleanos são INTEGER 0/1. No PostgreSQL viram SMALLINT.
 --
--- MODELO v2:
---   * A avaliação é por SETOR (setores + setor_membros), não mais por
---     superior imediato.
---   * Usuário pode ter 1 setor ativo por vez; GERENTE pode atuar em
---     vários setores.
+-- MODELO v3 (usuário x setor):
+--   * Usuário NÃO tem setor/cargo próprios. Nome, CPF, telefone,
+--     admissão, tipo e senha ficam em usuarios.
+--   * Setor e cargo pertencem ao VÍNCULO em setor_membros
+--     (setor_id, usuario_id, cargo, papel), único por (setor, usuário).
+--   * Usuário pode ter vínculos em vários setores (no cadastro de um
+--     segundo vínculo o Admin confirma); a avaliação usa o papel
+--     ATUAL do vínculo, somente dentro do mesmo setor.
 --   * Nada é apagado fisicamente: usuários viram INATIVO e vínculos
---     são encerrados com data_fim.
+--     são encerrados com data_fim (remover membro = remover vínculo).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -36,16 +39,14 @@ CREATE INDEX IF NOT EXISTS idx_setores_status ON setores (status);
 -- ---------------------------------------------------------------------
 -- USUÁRIOS
 -- tipo_usuario: COLABORADOR | LIDER | GERENTE | ADMIN_RH | ADMIN_MASTER
--- setor_id é o setor principal (NULL para administradores).
--- O vínculo oficial fica em setor_membros.
+-- Sem setor_id nem cargo: essas informações vivem no vínculo
+-- (setor_membros). O setor "principal" exibido é derivado do vínculo.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS usuarios (
   id            INTEGER PRIMARY KEY,
   nome          TEXT    NOT NULL,
   cpf           TEXT    NOT NULL UNIQUE,       -- somente dígitos, serve de login
   telefone      TEXT,
-  setor_id      INTEGER REFERENCES setores(id),
-  cargo         TEXT,
   tipo_usuario  TEXT    NOT NULL,
   senha_hash    TEXT    NOT NULL,
   status        TEXT    NOT NULL DEFAULT 'PENDENTE', -- PENDENTE | APROVADO | REPROVADO | INATIVO
@@ -53,23 +54,26 @@ CREATE TABLE IF NOT EXISTS usuarios (
   created_at    TEXT    NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_usuarios_setor  ON usuarios (setor_id);
 CREATE INDEX IF NOT EXISTS idx_usuarios_status ON usuarios (status);
 
 -- ---------------------------------------------------------------------
 -- MEMBROS DO SETOR
--- papel_no_setor: GERENTE | LIDER | COLABORADOR
+-- papel_no_setor: GERENTE | LIDER | COLABORADOR (papel ATUAL no setor)
+-- cargo: cargo do usuário NESTE setor (editável no vínculo).
 -- ativo = 1 identifica o vínculo vigente; encerramento grava data_fim.
--- Regras: usuário comum tem 1 vínculo ativo; GERENTE pode ter vários.
+-- UNIQUE(setor_id, usuario_id): um único vínculo por par; reativar
+-- atualiza a mesma linha.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS setor_membros (
   id            INTEGER PRIMARY KEY,
   setor_id      INTEGER NOT NULL REFERENCES setores(id),
   usuario_id    INTEGER NOT NULL REFERENCES usuarios(id),
+  cargo         TEXT    NOT NULL DEFAULT '',
   papel_no_setor TEXT   NOT NULL,              -- GERENTE | LIDER | COLABORADOR
   ativo         INTEGER NOT NULL DEFAULT 1,    -- 0/1
   data_inicio   TEXT    NOT NULL,
-  data_fim      TEXT
+  data_fim      TEXT,
+  UNIQUE (setor_id, usuario_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_setor_membros_setor   ON setor_membros (setor_id, ativo);

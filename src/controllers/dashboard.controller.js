@@ -97,8 +97,15 @@ async function dashboard(req, res) {
     }
   }
 
+  // Escopo do setor usa a lista POR SETOR (expandida por vínculo);
+  // Admin usa os itens-base (1 por pessoa) para a visão geral.
+  const setorRanking = setorPrincipal
+    ? rankingMes.setores.find((setor) => Number(setor.setor_id) === Number(setorPrincipal.id))
+    : null;
   const itensEscopo = setorPrincipal
-    ? filtrarPorSetor(rankingMes.itens, setorPrincipal.id)
+    ? setorRanking
+      ? setorRanking.ranking.lista
+      : filtrarPorSetor(rankingMes.itens, setorPrincipal.id)
     : rankingMes.itens;
 
   // --- Cards do topo -------------------------------------------------
@@ -123,9 +130,15 @@ async function dashboard(req, res) {
 
   // --- Gráfico 1: média do setor (ou geral p/ Admin), 6 meses -------
   const mediaUltimos6Meses = meses6.map((m, indice) => {
-    const itens = setorPrincipal
-      ? filtrarPorSetor(historicoRankings[indice].itens, setorPrincipal.id)
-      : historicoRankings[indice].itens;
+    let itens = historicoRankings[indice].itens;
+    if (setorPrincipal) {
+      const setorHistorico = historicoRankings[indice].setores.find(
+        (setor) => Number(setor.setor_id) === Number(setorPrincipal.id)
+      );
+      itens = setorHistorico
+        ? setorHistorico.ranking.lista
+        : filtrarPorSetor(itens, setorPrincipal.id);
+    }
     return { mes: m, rotulo: descreverMes(m), media: media(itens) };
   });
 

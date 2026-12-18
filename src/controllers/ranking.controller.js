@@ -63,11 +63,20 @@ async function obterItensMes(mes) {
   }
 
   const mapa = await hierarquia.carregarMapa();
+  const vinculosTodos = await setorModel.vinculosAtivosTodos();
+  const vinculosPorUsuario = new Map();
+  for (const vinculo of vinculosTodos) {
+    const listaVinculos = vinculosPorUsuario.get(Number(vinculo.usuario_id)) || [];
+    listaVinculos.push(vinculo);
+    vinculosPorUsuario.set(Number(vinculo.usuario_id), listaVinculos);
+  }
+
+  // Só entram usuários aprovados não-admin COM vínculo ativo.
   const usuarios = [...mapa.values()].filter(
     (usuario) =>
       usuario.status === 'APROVADO' &&
       !TIPOS_ADMIN.includes(usuario.tipo_usuario) &&
-      Boolean(usuario.setor_id)
+      vinculosPorUsuario.has(Number(usuario.id))
   );
 
   const totais = await pontoModel.somarPorUsuario(mes);
@@ -75,15 +84,28 @@ async function obterItensMes(mes) {
     totais.map((linha) => [Number(linha.usuario_id), linha])
   );
 
+  // Item-base por usuário usa o vínculo principal (GERENTE > LIDER >
+  // COLABORADOR, depois o mais antigo). Os rankings POR SETOR são
+  // expandidos por todos os vínculos em montarRankingsPorSetor.
+  const prioridadePapel = (papel) =>
+    papel === 'GERENTE' ? 0 : papel === 'LIDER' ? 1 : 2;
+
   const itens = usuarios.map((usuario) => {
+    const vinculos = [...vinculosPorUsuario.get(Number(usuario.id))].sort(
+      (a, b) =>
+        prioridadePapel(a.papel_no_setor) - prioridadePapel(b.papel_no_setor) ||
+        Number(a.setor_id) - Number(b.setor_id)
+    );
+    const principal = vinculos[0];
     const soma = totaisPorUsuario.get(Number(usuario.id)) || {};
     const calculo = calcularPontuacao(soma.total_descontos, soma.total_bonus);
     return {
       usuario_id: usuario.id,
       nome: usuario.nome,
-      setor_id: usuario.setor_id,
-      setor: usuario.setor,
-      cargo: usuario.cargo,
+      setor_id: principal.setor_id,
+      setor: principal.setor_nome,
+      cargo: principal.cargo || null,
+      papel_no_setor: principal.papel_no_setor,
       tipo_usuario: usuario.tipo_usuario,
       total_descontos: calculo.total_descontos,
       total_bonus: calculo.total_bonus,
@@ -95,7 +117,7 @@ async function obterItensMes(mes) {
     };
   });
 
-  return { fechado: false, itens };
+  return { fechado: false, itens, vinculos: vinculosTodos };
 }
 
 function montarRankingFechado(itens, campoPosicao) {
@@ -120,10 +142,34 @@ function montarRankingGeral(fechado, itens) {
   return montarRanking(itens);
 }
 
-/** Agrupa os itens por setor e aplica as mesmas regras de justiça. */
-function montarRankingsPorSetor(fechado, itens) {
+/**
+ * Agrupa os itens por setor e aplica as mesmas regras de justiça.
+ * Mês aberto com lista de vínculos: expande o item-base por cada
+ * vínculo ativo (usuário em vários setores aparece em cada um);
+ * o ranking geral continua com 1 item por pessoa.
+ */
+function montarRankingsPorSetor(fechado, itens, vinculos = null) {
+  let itensPorSetor = itens;
+  if (!fechado && Array.isArray(vinculos)) {
+    const basePorUsuario = new Map(
+      itens.map((item) => [Number(item.usuario_id), item])
+    );
+    itensPorSetor = [];
+    for (const vinculo of vinculos) {
+      const base = basePorUsuario.get(Number(vinculo.usuario_id));
+      if (!base) continue;
+      itensPorSetor.push({
+        ...base,
+        setor_id: vinculo.setor_id,
+        setor: vinculo.setor_nome,
+        cargo: vinculo.cargo || null,
+        papel_no_setor: vinculo.papel_no_setor
+      });
+    }
+  }
+
   const grupos = new Map();
-  for (const item of itens) {
+  for (const item of itensPorSetor) {
     const setorId = Number(item.setor_id);
     if (!setorId) continue;
     if (!grupos.has(setorId)) {
@@ -155,12 +201,13 @@ function montarRankingsPorSetor(fechado, itens) {
 
 /** Ranking geral + rankings por setor do mês. */
 async function montarRankingDoMes(mes) {
-  const { fechado, itens } = await obterItensMes(mes);
+  const { fechado, itens, vinculos } = await obterItensMes(mes);
   return {
     fechado,
     itens,
+    vinculos: vinculos || null,
     ranking: montarRankingGeral(fechado, itens),
-    setores: montarRankingsPorSetor(fechado, itens)
+    setores: montarRankingsPorSetor(fechado, itens, vinculos)
   };
 }
 

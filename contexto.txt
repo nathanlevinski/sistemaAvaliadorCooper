@@ -1,7 +1,7 @@
 CONTEXTO DA SESSAO - SISTEMA DE AVALIacao COOPERALIANCA
 ========================================================
 Arquivo gerado para continuar o trabalho em outra sessao do OpenCode.
-Ultima atualizacao: 2026-12-16
+Ultima atualizacao: 2026-12-17 (inclui a refatoracao v3 Usuario x Setor)
 Repositorio: https://github.com/nathanlevinski/sistemaAvaliadorCooper
 Branch: main
 
@@ -197,10 +197,58 @@ BACKUP / CUIDADOS COM O BANCO LOCAL
   database/cooperalianca.db para nome com data/hora ou executar o
   comando .backup do sqlite3 sobre o arquivo.
 
+ATUALIZACAO v3 - USUARIO X SETOR (2026-12-17)
+---------------------------------------------
+Pedido: usuario sem Setor/Cargo; setor/cargo/papel moram no vinculo.
+- usuarios: removidas as colunas setor_id e cargo. Mantidos nome, cpf,
+  telefone, data_admissao, tipo_usuario, senha_hash, status.
+- setor_membros: id, setor_id, usuario_id, cargo, papel_no_setor
+  (GERENTE|LIDER|COLABORADOR), ativo, data_inicio, data_fim e
+  UNIQUE(setor_id, usuario_id). Schema/seed SQLite e PostgreSQL
+  atualizados (database/schema.sql, schema.postgres.sql, seeds).
+- Migracao automatica idempotente em src/config/database.js
+  (migrarParaV3, roda em todo npm start): adiciona cargo ao vinculo,
+  copia o cargo antigo do usuario para os vinculos, cria vinculos
+  faltantes a partir do antigo setor_id, remove duplicados por par
+  (fica o ativo/mais recente), cria indice unico e derruba as colunas
+  antigas de usuarios. Backup pre-migracao do banco real feito em
+  pasta temp local (fora do Git) antes da primeira execucao.
+  Banco real migrado: 12 usuarios preservados, vinculos com cargo.
+- Adicionar membro (Admin > Setores > Membros): select substituido
+  por BUSCA autocomplete nome/CPF - endpoint novo
+  GET /api/usuarios/busca?q= (somente Admin; todos os aprovados
+  nao-admin, qualquer papel/vinculo). Formulario pede Cargo + Papel.
+  * Ja neste setor: bloqueia 409 (codigo JA_NESTE_SETOR).
+  * Ja em outro setor: 409 com mensagem "Ja esta no setor {nome}.
+    Adicionar mesmo assim?" e detalhes.codigo=JA_EM_OUTRO_SETOR;
+    a tela confirma (modal) e repete com confirmar_outro_setor=true.
+    Backend e a fonte da verdade nas duas regras.
+- Lista de membros: botoes Editar (cargo/papel do vinculo a qualquer
+  momento, PUT /api/setores/:id/membros/:usuarioId) e Remover (so o
+  vinculo; usuario continua existindo). Regra de 1 Lider ativo/setor
+  vale na inclusao e na edicao. Vinculo inativo do par e REATIVADO
+  (atualiza cargo/papel na mesma linha, por causa do UNIQUE).
+- tipo_usuario e recalculado pelos papeis atuais dos vinculos
+  (GERENTE>LIDER>COLABORADOR) em toda mudanca de vinculo
+  (recalcularTipoPelosVinculos em setores.controller.js).
+- Avaliacao usa o PAPEL ATUAL em setor_membros (podeAvaliar nao
+  depende mais do tipo): GERENTE avalia LIDER/COLABORADOR, LIDER
+  avalia COLABORADOR, so no mesmo setor. Admin Master/RH intactos.
+- Cadastro publico e formulario "Novo usuario"/"Editar usuario" do
+  Admin NAO pedem mais setor/cargo. Aprovacao nao cria vinculo: o
+  Admin vincula depois em Setores > Membros.
+- Ranking: item-base por pessoa usa o vinculo principal; rankings
+  por setor expandem 1 item por vinculo ativo. Fechamento continua
+  gravando 1 resultado por usuario (setor principal).
+- Testes: suite completa rodada em banco NOVO temporario (DB_PATH
+  em temp + reset + servidor na porta 3001 + BASE_URL) para nao
+  tocar o banco real: 71 verificacoes, 0 falhas (10 novas de
+  vinculos). Smoke read-only no banco real migrado OK.
+- Servidor deixado PAUSADO (portas 3000/3001 livres), como pedido
+  antes. Para religar: npm start.
+
 PROXIMOS PASSOS SUGERIDOS
 -------------------------
-- (Opcional) Rodar a suite completa com seed novo (61 verificacoes)
-  em ambiente de teste e confirmar 0 falhas.
 - Se o usuario pedir backup local do .db antes de qualquer reset.
 - Novas demandas devem seguir o padrao: backend valida a regra
   (nunca so o frontend) e visibilidade por setor/perfil.

@@ -36,17 +36,6 @@ function podeGerenciarUsuario(ator, alvo) {
   return !TIPOS_ADMIN.includes(alvo.tipo_usuario);
 }
 
-async function resolverSetor(setorId, { exigirAtivo = true } = {}) {
-  const id = inteiro(setorId);
-  if (!id) throw new ErroHttp(400, 'Selecione o setor.');
-  const setor = await setorModel.buscarPorId(id);
-  if (!setor) throw new ErroHttp(400, 'Setor inválido.');
-  if (exigirAtivo && String(setor.status).toUpperCase() !== 'ATIVO') {
-    throw new ErroHttp(400, 'O setor selecionado está pausado. Escolha outro setor.');
-  }
-  return setor;
-}
-
 /** Cada setor pode ter apenas um Líder ativo por vez. */
 async function garantirLiderUnico(setorId, usuarioId) {
   const atual = await setorModel.liderAtivo(setorId);
@@ -56,16 +45,6 @@ async function garantirLiderUnico(setorId, usuarioId) {
       'Este setor já possui um Líder ativo. Inative o atual informando um substituto.'
     );
   }
-}
-
-async function aplicarVinculoDoTipo(usuario, setorId, tipo) {
-  const papel = papelDoTipo(tipo);
-  if (papel === 'LIDER') await garantirLiderUnico(setorId, usuario.id);
-  await setorModel.ativarMembro({
-    setorId,
-    usuarioId: usuario.id,
-    papel
-  });
 }
 
 /**
@@ -154,7 +133,45 @@ async function listar(req, res) {
     busca: texto(req.query.busca)
   };
 
-  const usuarios = await usuarioModel.listar(filtros);
+  const encontrados = await usuarioModel.listar(filtros);
+  const usuarios = [];
+  for (const usuario of encontrados) {
+    const vinculos = await setorModel.membrosDoUsuario(usuario.id);
+    usuarios.push({
+      ...usuario,
+      vinculos: vinculos.map((vinculo) => ({
+        setor_id: vinculo.setor_id,
+        setor_nome: vinculo.setor_nome,
+        cargo: vinculo.cargo,
+        papel_no_setor: vinculo.papel_no_setor
+      }))
+    });
+  }
+  return res.json({ usuarios });
+}
+
+// ---------------------------------------------------------------------
+// GET /api/usuarios/busca?q=  (admin - autocomplete de membros)
+// Todos os aprovados não-admin por nome/CPF, qualquer papel/vínculo.
+// ---------------------------------------------------------------------
+async function buscar(req, res) {
+  const termo = texto(req.query.q) || '';
+  const encontrados = await usuarioModel.buscarAtivos(termo, 10);
+
+  const usuarios = [];
+  for (const usuario of encontrados) {
+    const vinculos = await setorModel.membrosDoUsuario(usuario.id);
+    usuarios.push({
+      ...usuario,
+      vinculos: vinculos.map((vinculo) => ({
+        setor_id: vinculo.setor_id,
+        setor_nome: vinculo.setor_nome,
+        cargo: vinculo.cargo,
+        papel_no_setor: vinculo.papel_no_setor
+      }))
+    });
+  }
+
   return res.json({ usuarios });
 }
 
@@ -244,9 +261,7 @@ async function criar(req, res) {
   const nome = textoObrigatorio(req.body.nome_completo || req.body.nome);
   const cpf = normalizarCpf(req.body.cpf);
   const telefone = texto(req.body.telefone);
-  const cargo = texto(req.body.cargo);
   const tipoUsuario = String(req.body.tipo_usuario || '').toUpperCase();
-  const setorId = inteiro(req.body.setor_id);
   const senha = req.body.senha;
 
   if (!nome) throw new ErroHttp(400, 'Informe o nome completo.');
@@ -262,41 +277,24 @@ async function criar(req, res) {
     throw new ErroHttp(409, 'Já existe um usuário com este CPF.');
   }
 
-  let setor = null;
-  if (!TIPOS_ADMIN.includes(tipoUsuario)) {
-    setor = await resolverSetor(setorId);
-    if (papelDoTipo(tipoUsuario) === 'LIDER') {
-      await garantirLiderUnico(setor.id, 0);
-    }
-  }
-
+  // Usuário nasce sem setor/cargo: o vínculo (com cargo e papel) é
+  // criado depois, em Setores > Membros.
   const senhaHash = await bcrypt.hash(senha, CUSTO_BCRYPT);
   const id = await usuarioModel.criar({
     nome,
     cpf,
     telefone,
-    setor_id: setor ? setor.id : null,
-    cargo,
     tipo_usuario: tipoUsuario,
     senha_hash: senhaHash,
     status: 'APROVADO',
     data_admissao: texto(req.body.data_admissao)
   });
 
-  if (setor) {
-    await setorModel.ativarMembro({
-      setorId: setor.id,
-      usuarioId: id,
-      papel: papelDoTipo(tipoUsuario)
-    });
-  }
-
   await auditoria.registrar(req.usuario.id, 'USUARIO_CRIADO', {
     usuario_id: id,
     nome,
     cpf,
-    tipo_usuario: tipoUsuario,
-    setor_id: setor ? setor.id : null
+    tipo_usuario: tipoUsuario
   });
 
   return res.status(201).json({ mensagem: 'Usuário criado com sucesso.', usuario_id: id });
@@ -315,6 +313,8 @@ async function atualizar(req, res) {
     throw new ErroHttp(403, 'Ação restrita ao Admin Master');
   }
 
+  // Apenas dados do cadastro: setor e cargo vivem no vínculo
+  // (Setores > Membros > Editar), nunca no formulário do usuário.
   const campos = {};
   if (Object.prototype.hasOwnProperty.call(req.body, 'nome')) {
     campos.nome = textoObrigatorio(req.body.nome) || alvo.nome;
@@ -322,49 +322,8 @@ async function atualizar(req, res) {
   if (Object.prototype.hasOwnProperty.call(req.body, 'telefone')) {
     campos.telefone = texto(req.body.telefone);
   }
-  if (Object.prototype.hasOwnProperty.call(req.body, 'cargo')) {
-    campos.cargo = texto(req.body.cargo);
-  }
   if (Object.prototype.hasOwnProperty.call(req.body, 'data_admissao')) {
     campos.data_admissao = texto(req.body.data_admissao);
-  }
-
-  // Troca de setor (com histórico e regra de 1 setor ativo).
-  if (Object.prototype.hasOwnProperty.call(req.body, 'setor_id')) {
-    if (TIPOS_ADMIN.includes(alvo.tipo_usuario)) {
-      throw new ErroHttp(400, 'Administradores não possuem setor operacional.');
-    }
-
-    const setor = await resolverSetor(req.body.setor_id);
-    const papel = papelDoTipo(alvo.tipo_usuario);
-    if (papel === 'LIDER') await garantirLiderUnico(setor.id, alvo.id);
-
-    const vinculos = await setorModel.membrosDoUsuario(id);
-    const anterior = vinculos.find((vinculo) => vinculo.papel_no_setor === papel);
-    const setorAnteriorId = anterior ? anterior.setor_id : alvo.setor_id;
-
-    campos.setor_id = setor.id;
-
-    if (Number(setorAnteriorId || 0) !== Number(setor.id)) {
-      await setorModel.desativarTodos(id);
-      await setorModel.ativarMembro({
-        setorId: setor.id,
-        usuarioId: id,
-        papel
-      });
-
-      await usuarioModel.registrarHistoricoCargo({
-        usuario_id: id,
-        tipo_antigo: alvo.tipo_usuario,
-        tipo_novo: alvo.tipo_usuario,
-        setor_antigo_id: setorAnteriorId || null,
-        setor_novo_id: setor.id,
-        papel_antigo: anterior ? anterior.papel_no_setor : null,
-        papel_novo: papel,
-        alterado_por: req.usuario.id,
-        motivo: texto(req.body.motivo) || 'Troca de setor'
-      });
-    }
   }
 
   await usuarioModel.atualizar(id, campos);
@@ -378,7 +337,8 @@ async function atualizar(req, res) {
 
 // ---------------------------------------------------------------------
 // POST /api/usuarios/:id/aprovar
-// A aprovação cria o vínculo setorial ativo.
+// Aprova o cadastro. O vínculo (setor/cargo/papel) é criado depois,
+// em Setores > Membros.
 // ---------------------------------------------------------------------
 async function aprovar(req, res) {
   const id = inteiro(req.params.id);
@@ -392,17 +352,11 @@ async function aprovar(req, res) {
     throw new ErroHttp(400, 'Este cadastro não está pendente.');
   }
 
-  if (!TIPOS_ADMIN.includes(alvo.tipo_usuario)) {
-    const setor = await resolverSetor(alvo.setor_id);
-    await aplicarVinculoDoTipo(alvo, setor.id, alvo.tipo_usuario);
-  }
-
   await usuarioModel.atualizarStatus(id, 'APROVADO');
   await auditoria.registrar(req.usuario.id, 'USUARIO_APROVADO', {
     usuario_id: id,
     nome: alvo.nome,
-    tipo_usuario: alvo.tipo_usuario,
-    setor_id: alvo.setor_id
+    tipo_usuario: alvo.tipo_usuario
   });
 
   return res.json({ mensagem: 'Cadastro aprovado.' });
@@ -460,27 +414,40 @@ async function alterarTipo(req, res) {
     throw new ErroHttp(400, 'O usuário já possui este tipo.');
   }
 
+  const vinculos = await setorModel.membrosDoUsuario(id);
+  const principal = vinculos[0] || null;
+
+  let papelAntigoPrincipal = null;
+  if (!TIPOS_ADMIN.includes(novoTipo) && principal) {
+    // Valida Líder único ANTES de alterar qualquer coisa.
+    const papel = papelDoTipo(novoTipo);
+    papelAntigoPrincipal = principal.papel_no_setor;
+    if (papel === 'LIDER' && principal.papel_no_setor !== 'LIDER') {
+      await garantirLiderUnico(principal.setor_id, id);
+    }
+  }
+
   await usuarioModel.atualizarTipo(id, novoTipo);
 
   if (TIPOS_ADMIN.includes(novoTipo)) {
     // Virou administrador: não possui setor operacional.
     await setorModel.desativarTodos(id);
-    await usuarioModel.atualizar(id, { setor_id: null });
-  } else {
-    const setor = await resolverSetor(alvo.setor_id);
-    const papel = papelDoTipo(novoTipo);
-    if (papel === 'LIDER') await garantirLiderUnico(setor.id, id);
-    await setorModel.desativarTodos(id);
-    await setorModel.ativarMembro({ setorId: setor.id, usuarioId: id, papel });
+  } else if (principal) {
+    // Tipo novo vale como papel do vínculo principal (demais vínculos
+    // mantêm seus papéis; a edição fina é em Setores > Membros).
+    await setorModel.atualizarVinculo(principal.setor_id, id, {
+      papel: papelDoTipo(novoTipo)
+    });
   }
 
   await usuarioModel.registrarHistoricoCargo({
     usuario_id: id,
     tipo_antigo: alvo.tipo_usuario,
     tipo_novo: novoTipo,
-    setor_antigo_id: alvo.setor_id,
-    setor_novo_id: TIPOS_ADMIN.includes(novoTipo) ? null : alvo.setor_id,
-    papel_antigo: papelDoTipo(alvo.tipo_usuario),
+    setor_antigo_id: principal ? principal.setor_id : null,
+    setor_novo_id:
+      TIPOS_ADMIN.includes(novoTipo) || !principal ? null : principal.setor_id,
+    papel_antigo: papelAntigoPrincipal || papelDoTipo(alvo.tipo_usuario),
     papel_novo: TIPOS_ADMIN.includes(novoTipo) ? null : papelDoTipo(novoTipo),
     alterado_por: req.usuario.id,
     motivo: motivo || 'Alteração de tipo de usuário'
@@ -527,13 +494,7 @@ async function alterarStatus(req, res) {
 
   await usuarioModel.atualizarStatus(id, status);
 
-  if (status === 'APROVADO' && !TIPOS_ADMIN.includes(alvo.tipo_usuario)) {
-    const vinculos = await setorModel.membrosDoUsuario(id);
-    if (vinculos.length === 0) {
-      const setor = await resolverSetor(alvo.setor_id);
-      await aplicarVinculoDoTipo(alvo, setor.id, alvo.tipo_usuario);
-    }
-  }
+  // Reativar não cria vínculo: o Admin readiciona em Setores > Membros.
 
   await auditoria.registrar(req.usuario.id, 'STATUS_USUARIO_ALTERADO', {
     usuario_id: id,
@@ -637,6 +598,7 @@ async function historico(req, res) {
 
 module.exports = {
   listar,
+  buscar,
   pendentes,
   avaliaveis,
   meuSetor,

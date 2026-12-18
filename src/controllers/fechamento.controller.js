@@ -24,11 +24,11 @@ async function prepararFechamento(mes) {
     throw new ErroHttp(409, `O mês ${descreverMes(mes)} já está fechado.`);
   }
 
-  // Posição dentro de cada setor (Top 3 por setor).
+  // Posição dentro de cada setor (Top 3 por setor), por usuário+setor.
   const posicoesSetor = new Map();
   for (const setor of setores) {
     for (const item of setor.ranking.lista) {
-      posicoesSetor.set(Number(item.usuario_id), item.posicao);
+      posicoesSetor.set(`${Number(item.usuario_id)}:${Number(item.setor_id)}`, item.posicao);
     }
   }
 
@@ -48,7 +48,8 @@ async function prepararFechamento(mes) {
     total_descontos: item.total_descontos,
     total_bonus: item.total_bonus,
     pontuacao_final: item.pontuacao_final,
-    posicao_setor: posicoesSetor.get(Number(item.usuario_id)) || null,
+    posicao_setor:
+      posicoesSetor.get(`${Number(item.usuario_id)}:${Number(item.setor_id)}`) || null,
     posicao_geral: posicoesGerais.get(Number(item.usuario_id)) || null,
     premio: null,
     setor_lider_id: item.setor_id

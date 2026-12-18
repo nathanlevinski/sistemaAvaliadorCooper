@@ -89,13 +89,13 @@ async function esperarErro(nome, acao, statusEsperado, trechoEsperado) {
   }
 }
 
+const PAPEL_POR_TIPO = { GERENTE: 'GERENTE', LIDER: 'LIDER', COLABORADOR: 'COLABORADOR' };
+
 async function criarUsuario(sessao, dados) {
   const resposta = await requisitar(sessao, 'POST', '/api/usuarios', {
     nome_completo: dados.nome,
     cpf: dados.cpf,
     telefone: '(45) 90000-0000',
-    setor_id: dados.setor_id || null,
-    cargo: dados.cargo || 'Cargo de teste',
     tipo_usuario: dados.tipo_usuario,
     data_admissao: '2024-01-02',
     senha: 'teste123'
@@ -103,7 +103,25 @@ async function criarUsuario(sessao, dados) {
   if (resposta.status !== 201) {
     throw new Error(`Falha ao criar usuário ${dados.nome}: ${mensagem(resposta.dados)}`);
   }
-  return Number(resposta.dados.usuario_id);
+  const usuarioId = Number(resposta.dados.usuario_id);
+
+  // Usuário nasce sem setor: o vínculo (cargo + papel) é criado à parte.
+  if (dados.setor_id && !['ADMIN_RH', 'ADMIN_MASTER'].includes(dados.tipo_usuario)) {
+    const vinculo = await requisitar(
+      sessao,
+      'POST',
+      `/api/setores/${dados.setor_id}/membros`,
+      {
+        usuario_id: usuarioId,
+        cargo: dados.cargo || 'Cargo de teste',
+        papel_no_setor: PAPEL_POR_TIPO[dados.tipo_usuario] || 'COLABORADOR'
+      }
+    );
+    if (vinculo.status !== 201) {
+      throw new Error(`Falha ao vincular ${dados.nome} ao setor: ${mensagem(vinculo.dados)}`);
+    }
+  }
+  return usuarioId;
 }
 
 function hoje() {
@@ -133,22 +151,20 @@ async function main() {
   registro('Logins do seed funcionam', true, 'master, rh, gerente, líder, colaboradores');
 
   // -------------------------------------------------------------------
-  // 1. Cadastro público com setor e aprovação
+  // 1. Cadastro público (sem setor/cargo) e aprovação
   // -------------------------------------------------------------------
   const cpfNovo = '99900000001';
   const cadastro = await requisitar(novaSessao(), 'POST', '/api/auth/cadastro', {
     nome_completo: 'Cadastro Teste Setor',
     cpf: cpfNovo,
     telefone: '(45) 99999-0001',
-    setor_id: 1,
-    cargo: 'Auxiliar de teste',
     tipo_usuario: 'COLABORADOR',
     data_admissao: '2025-02-01',
     senha: 'teste123',
     confirmar_senha: 'teste123'
   });
   registro(
-    'Cadastro público grava setor e fica pendente',
+    'Cadastro público fica pendente (sem setor/cargo)',
     cadastro.status === 201 && cadastro.dados.status === 'PENDENTE',
     mensagem(cadastro.dados)
   );
@@ -165,9 +181,9 @@ async function main() {
     (usuario) => usuario.cpf === cpfNovo
   );
   registro(
-    'Admin enxerga cadastro pendente com setor',
-    Boolean(pendente) && Number(pendente.setor_id) === 1,
-    pendente ? `setor=${pendente.setor}` : 'não encontrado'
+    'Admin enxerga cadastro pendente sem setor ainda',
+    Boolean(pendente) && (pendente.setor_id === null || pendente.setor_id === undefined),
+    pendente ? `setor=${pendente.setor || '—'}` : 'não encontrado'
   );
 
   if (pendente) {
@@ -179,11 +195,23 @@ async function main() {
     );
     registro('Admin aprova cadastro', aprovacao.status === 200, mensagem(aprovacao.dados));
 
+    // Pós-aprovação, o Admin vincula ao setor com cargo/papel próprios.
+    const vinculoNovo = await requisitar(master, 'POST', '/api/setores/1/membros', {
+      usuario_id: pendente.id,
+      cargo: 'Auxiliar de teste',
+      papel_no_setor: 'COLABORADOR'
+    });
+    registro(
+      'Admin vincula usuário aprovado ao setor (cargo no vínculo)',
+      vinculoNovo.status === 201,
+      mensagem(vinculoNovo.dados)
+    );
+
     const sessaoNovo = await login(cpfNovo, 'teste123');
     const meuSetorNovo = await requisitar(sessaoNovo, 'GET', '/api/usuarios/meu-setor');
     const setorNovo = (meuSetorNovo.dados.setores || [])[0];
     registro(
-      'Aprovação cria vínculo ativo no setor',
+      'Usuário vinculado aparece no meu setor',
       Boolean(setorNovo) && setorNovo.nome === 'Fomento',
       setorNovo ? setorNovo.nome : 'sem setor'
     );
@@ -335,7 +363,9 @@ async function main() {
     () =>
       requisitar(master, 'POST', `/api/setores/${setorId}/membros`, {
         usuario_id: substitutoId,
-        papel_no_setor: 'LIDER'
+        cargo: 'Líder de Qualidade',
+        papel_no_setor: 'LIDER',
+        confirmar_outro_setor: true
       }),
     409,
     'já possui um Líder ativo'
@@ -398,7 +428,9 @@ async function main() {
 
   await requisitar(master, 'POST', `/api/setores/${setorId}/membros`, {
     usuario_id: substitutoId,
-    papel_no_setor: 'LIDER'
+    cargo: 'Líder de Qualidade',
+    papel_no_setor: 'LIDER',
+    confirmar_outro_setor: true
   });
   await requisitar(master, 'PATCH', `/api/setores/${setorId}/status`, { status: 'PAUSADO' });
 
@@ -712,6 +744,120 @@ async function main() {
     'Dashboard: sem login retorna 401',
     () => requisitar(novaSessao(), 'GET', `/api/pontos/dashboard?mes=${mes}`),
     401
+  );
+
+  // -------------------------------------------------------------------
+  // 10. Usuario x Setor v3: vinculos (cargo/papel), confirmacao e edicao
+  // -------------------------------------------------------------------
+  const buscaMaria = await requisitar(master, 'GET', '/api/usuarios/busca?q=Maria');
+  const mariaBusca = (buscaMaria.dados.usuarios || []).find(
+    (usuario) => Number(usuario.id) === 6
+  );
+  registro(
+    'Busca autocomplete encontra por nome sem setor/cargo do usuario',
+    buscaMaria.status === 200 &&
+      Boolean(mariaBusca) &&
+      !Object.prototype.hasOwnProperty.call(mariaBusca, 'setor_id') &&
+      !Object.prototype.hasOwnProperty.call(mariaBusca, 'cargo') &&
+      Array.isArray(mariaBusca.vinculos),
+    mariaBusca ? mariaBusca.nome : 'nao encontrada'
+  );
+
+  await esperarErro(
+    'Busca de membros e restrita a Admin',
+    () => requisitar(joao, 'GET', '/api/usuarios/busca?q=Maria'),
+    403,
+    ''
+  );
+
+  const duplicado = await requisitar(master, 'POST', '/api/setores/1/membros', {
+    usuario_id: 6,
+    cargo: 'Auxiliar de Fomento',
+    papel_no_setor: 'COLABORADOR'
+  });
+  registro(
+    'Adicionar no mesmo setor e bloqueado',
+    duplicado.status === 409 &&
+      mensagem(duplicado.dados).includes('já está neste setor') &&
+      duplicado.dados.detalhes &&
+      duplicado.dados.detalhes.codigo === 'JA_NESTE_SETOR',
+    mensagem(duplicado.dados)
+  );
+
+  const outroSetorSemConfirmar = await requisitar(master, 'POST', '/api/setores/2/membros', {
+    usuario_id: 6,
+    cargo: 'Auxiliar de Desossa',
+    papel_no_setor: 'COLABORADOR'
+  });
+  registro(
+    'Usuario em outro setor exige confirmacao (409 com nome do setor)',
+    outroSetorSemConfirmar.status === 409 &&
+      mensagem(outroSetorSemConfirmar.dados).includes('Já está no setor Fomento') &&
+      outroSetorSemConfirmar.dados.detalhes &&
+      outroSetorSemConfirmar.dados.detalhes.codigo === 'JA_EM_OUTRO_SETOR',
+    mensagem(outroSetorSemConfirmar.dados)
+  );
+
+  const outroSetorConfirmado = await requisitar(master, 'POST', '/api/setores/2/membros', {
+    usuario_id: 6,
+    cargo: 'Auxiliar de Desossa',
+    papel_no_setor: 'COLABORADOR',
+    confirmar_outro_setor: true
+  });
+  registro(
+    'Admin confirma e adiciona em segundo setor',
+    outroSetorConfirmado.status === 201,
+    mensagem(outroSetorConfirmado.dados)
+  );
+
+  const edicaoVinculo = await requisitar(master, 'PUT', '/api/setores/2/membros/6', {
+    cargo: 'Operadora de Desossa',
+    papel_no_setor: 'LIDER'
+  });
+  registro(
+    'Editar vinculo altera cargo/papel (Desossa ganha Lider)',
+    edicaoVinculo.status === 200 &&
+      edicaoVinculo.dados.vinculo.cargo === 'Operadora de Desossa' &&
+      edicaoVinculo.dados.vinculo.papel_no_setor === 'LIDER',
+    mensagem(edicaoVinculo.dados)
+  );
+
+  await esperarErro(
+    'Editar outro membro para LIDER no mesmo setor e bloqueado',
+    () =>
+      requisitar(master, 'PUT', '/api/setores/2/membros/8', {
+        cargo: 'Operador de Desossa',
+        papel_no_setor: 'LIDER'
+      }),
+    409,
+    'já possui um Líder ativo'
+  );
+
+  const lancamentoPapelAtual = await requisitar(maria, 'POST', '/api/pontos/lancamentos', {
+    avaliado_id: 8,
+    motivo_id: 23,
+    data_evento: data
+  });
+  registro(
+    'Avaliação usa o papel atual do vinculo (Lider em Desossa avalia Pedro)',
+    lancamentoPapelAtual.status === 201,
+    mensagem(lancamentoPapelAtual.dados)
+  );
+
+  const remocaoVinculo = await requisitar(master, 'DELETE', '/api/setores/2/membros/6');
+  const mariaDepois = await requisitar(master, 'GET', '/api/usuarios/6');
+  const setorDesossaDepois = await requisitar(master, 'GET', '/api/setores/2');
+  registro(
+    'Remover membro encerra apenas o vinculo (usuario continua existindo)',
+    remocaoVinculo.status === 200 &&
+      mariaDepois.status === 200 &&
+      !(mariaDepois.dados.usuario.vinculos || []).some(
+        (vinculo) => Number(vinculo.setor_id) === 2
+      ) &&
+      !(setorDesossaDepois.dados.membros || []).some(
+        (membro) => Number(membro.id) === 6
+      ),
+    mensagem(remocaoVinculo.dados)
   );
 
   // -------------------------------------------------------------------

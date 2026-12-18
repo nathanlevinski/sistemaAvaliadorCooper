@@ -7,8 +7,8 @@
 //   * Colaborador não avalia ninguém.
 //   * Nunca há avaliação de baixo para cima.
 //
-// A fonte de verdade são os vínculos ATIVOS de setor_membros. O campo
-// usuarios.setor_id serve apenas para exibição/filtro (setor principal).
+// A fonte de verdade são os vínculos ATIVOS de setor_membros
+// (setor, cargo e papel atual). Usuário não tem setor/cargo próprios.
 // =====================================================================
 
 const usuarioModel = require('../models/usuario.model');
@@ -95,9 +95,8 @@ async function podeAvaliar(avaliadorId, avaliadoId, mapaExistente) {
   // Admin Master/RH têm poder operacional sobre qualquer usuário comum.
   if (ehAdmin(avaliador)) return true;
 
-  // Colaborador nunca avalia ninguém.
-  if (avaliador.tipo_usuario === 'COLABORADOR') return false;
-
+  // Vale o papel ATUAL em setor_membros: COLABORADOR no vínculo nunca
+  // avalia (nenhuma regra abaixo casa), independentemente do tipo.
   const comuns = await setoresEmComum(idAvaliador, idAvaliado);
   for (const vinculo of comuns) {
     if (
@@ -333,14 +332,21 @@ async function resumoPermissoes(usuario) {
   const vinculos = admin ? [] : await setorModel.membrosDoUsuario(usuario.id);
   const setores = await setoresVisiveis(usuario);
 
+  // Gestão vale pelo papel atual nos vínculos (tipo é só classificação
+  // quando o usuário ainda não tem vínculo).
+  const papeisVinculos = new Set(vinculos.map((vinculo) => vinculo.papel_no_setor));
+  const ehGerente =
+    papeisVinculos.has('GERENTE') || usuario.tipo_usuario === 'GERENTE';
+  const ehLider = papeisVinculos.has('LIDER') || usuario.tipo_usuario === 'LIDER';
+  const ehGestor = admin || ehGerente || ehLider;
+
   return {
     eh_admin: admin,
     eh_master: usuario.tipo_usuario === 'ADMIN_MASTER',
-    eh_colaborador: usuario.tipo_usuario === 'COLABORADOR',
-    eh_lider: usuario.tipo_usuario === 'LIDER',
-    eh_gerente: usuario.tipo_usuario === 'GERENTE',
-    eh_gestor:
-      admin || usuario.tipo_usuario === 'LIDER' || usuario.tipo_usuario === 'GERENTE',
+    eh_colaborador: !ehGestor,
+    eh_lider: ehLider && !ehGerente,
+    eh_gerente: ehGerente,
+    eh_gestor: ehGestor,
     possui_setor: setores.length > 0,
     total_setores: setores.length,
     setores: setores.map((setor) => ({
