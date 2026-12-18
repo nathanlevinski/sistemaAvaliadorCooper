@@ -1,7 +1,7 @@
 # Contexto do Projeto — Sistema de Avaliação Cooperaliança
 
 > Resumo operacional para continuar o trabalho em outra sessão do OpenCode.
-> Última atualização: 2026-12-17 (inclui v3.1). Histórico detalhado: `contexto.txt`.
+> Versão atual: **1.1.0** (tag `v1.1.0`, 2026-12-17). Histórico detalhado: `contexto.txt`. Mudanças por versão: `CHANGELOG.md`.
 
 ## Objetivo e stack
 
@@ -43,7 +43,11 @@ npm start        # roda a migração e sobe em http://localhost:3000
 - **v3 usuário × setor** (commit `5d376fc`): usuário sem setor/cargo, cargo/papel no vínculo, busca autocomplete nome/CPF ao adicionar membro, editar cargo/papel do vínculo, migração automática do SQLite existente.
 - **Suíte de fumaça:** `tests/api.test.js` com **73 verificações** (requer seed novo: `npm run reset && npm start && npm test`).
 
-## Última alteração (v3.1, commit `6005a6f`)
+## Última alteração — release 1.1.0 (2026-12-17)
+
+- Publicada a **v1.1.0** (`feat: separar cadastro usuário do setor v1.1.0`, tag `v1.1.0`): consolida a refatoração Usuário × Setor (v3 + correção v3.1) numa versão marcada no Git. Detalhes em `CHANGELOG.md`.
+
+### Correção v3.1 (commit `6005a6f`)
 
 - Confirmar "já está em outro setor" agora **move** o usuário: encerra os vínculos anteriores (`ativarMembro` em `src/models/setor.model.js`); um só vínculo ativo por usuário.
 - Admin > Usuários: colunas Setor/Papel vêm **só do vínculo ativo** principal; sem setor mostram `—` (sem concatenar setores antigos).
